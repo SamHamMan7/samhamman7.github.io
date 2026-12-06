@@ -2,91 +2,91 @@
 window.BATTLE_SAMPLE_TEAMS = [
   {
     "id": "bc3b108ebc4b",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Arcanine-Hisui · Froslass · Kingambit · Raichu · Rillaboom · Sneasler",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/bc3b108ebc4b",
     "packed": "Arcanine|ArcanineHisui|FocusSash|RockHead|ExtremeSpeed,FlareBlitz,HeadSmash,Protect|Jolly|,28,,,,28|M|||50|]Froslass||Froslassite|CursedBody|AuroraVeil,Blizzard,Protect,ShadowBall|Timid|4,,20,,,28|F|||50|]Kingambit||LifeOrb|Defiant|KowtowCleave,Protect,SuckerPunch,SwordsDance|Adamant|28,28,,,,|M|||50|]Raichu||RaichuniteY|LightningRod|Encore,FocusBlast,Protect,ZapCannon|Timid|28,,4,,,20|M|||50|]Rillaboom||SitrusBerry|GrassySurge|FakeOut,GrassyGlide,HighHorsepower,WoodHammer|Adamant|28,12,,,4,4|M|||50|]Sneasler||WhiteHerb|Unburden|CloseCombat,DireClaw,FakeOut,Protect|Adamant|12,4,,,12,28|M|||50|"
   },
   {
     "id": "03c6e7c12bee",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Arcanine-Hisui · Gholdengo · Primarina · Raichu · Rillaboom · Staraptor",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/03c6e7c12bee",
     "packed": "Arcanine|ArcanineHisui|FocusSash|RockHead|ExtremeSpeed,FlareBlitz,HeadSmash,Protect|Jolly|,28,,,,28|M|||50|]Gholdengo||LifeOrb|GoodasGold|MakeItRain,NastyPlot,Protect,ShadowBall|Modest|20,,,,28,4|N|||50|]Primarina||Leftovers|LiquidVoice|CalmMind,HyperVoice,Moonblast,Protect|Modest|20,,20,4,,12|M|||50|]Raichu||RaichuniteY|LightningRod|FakeOut,FocusBlast,Protect,ZapCannon|Timid|20,,4,,,28|M|||50|]Rillaboom||MiracleSeed|GrassySurge|FakeOut,GrassyGlide,HighHorsepower,WoodHammer|Adamant|20,20,,,,12|M|||50|]Staraptor||Staraptite|Intimidate|BraveBird,CloseCombat,Protect,Tailwind|Jolly|28,,,,,28|M|||50|"
   },
   {
     "id": "f79b08882e20",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Archaludon · Basculegion-F · Golisopod · Pelipper · Raichu · Sneasler",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/f79b08882e20",
     "packed": "Archaludon||Leftovers|Stamina|DragonPulse,ElectroShot,Protect,Snarl|Calm|28,,4,,20,|M|||50|]Basculegion|BasculegionF|FocusSash|SwiftSwim|IceBeam,MuddyWater,Protect,ShadowBall|Modest|,,,28,,28|F|||50|]Golisopod||Golisopite|EmergencyExit|IronHead,LeechLife,Protect,SuckerPunch|Adamant|28,28,,,,|M|||50|]Pelipper||DampRock|Drizzle|HelpingHand,Hurricane,WeatherBall,WideGuard|Bold|28,,4,12,4,|M|||50|]Raichu||RaichuniteX|LightningRod|FakeOut,Feint,VoltSwitch,VoltTackle|Jolly|28,,,,,28|M|||50|]Sneasler||ElectricSeed|Unburden|CloseCombat,PoisonJab,Protect,SwordsDance|Adamant|20,4,4,,,28|M|||50|"
   },
   {
     "id": "05750bc4b950",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Basculegion · Floette-Eternal · Incineroar · Raichu · Rillaboom · Volcarona",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/05750bc4b950",
     "packed": "Basculegion||ChoiceScarf|Adaptability|FlipTurn,LastRespects,Soak,WaveCrash|Jolly|,20,4,,,28|M|||50|]Floette|FloetteEternal|Floettite|FlowerVeil|CalmMind,DazzlingGleam,Moonblast,Protect|Modest|12,,20,4,,20|F|||50|]Incineroar||SitrusBerry|Intimidate|DarkestLariat,FakeOut,FlareBlitz,PartingShot|Careful|20,,,,4,20|M|||50|]Raichu||RaichuniteY|LightningRod|FakeOut,FocusBlast,Protect,ZapCannon|Timid|28,,4,,,20|M|||50|]Rillaboom||MiracleSeed|GrassySurge|FakeOut,GrassyGlide,Uturn,WoodHammer|Adamant|28,12,,,,12|M|||50|]Volcarona||GrassySeed|FlameBody|GigaDrain,HeatWave,Protect,QuiverDance|Modest|28,,4,4,,12|M|||50|"
   },
   {
     "id": "af36ef6da421",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Camerupt · Farigiraf · Hatterene · Incineroar · Indeedee-F · Kingambit",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/af36ef6da421",
     "packed": "Camerupt||Cameruptite|SolidRock|AncientPower,EarthPower,HeatWave,Protect|Quiet|28,,,28,,|M|||50|]Farigiraf||SitrusBerry|ArmorTail|ExpandingForce,Protect,Thunderbolt,TrickRoom|Quiet|28,,12,,20,|M|||50|]Hatterene||LifeOrb|MagicBounce|DazzlingGleam,ExpandingForce,Protect,TrickRoom|Quiet|20,,4,28,,|F|||50|]Incineroar||WhiteHerb|Intimidate|CloseCombat,FakeOut,FlareBlitz,ThroatChop|Brave|28,28,,,,|M|||50|]Indeedee|IndeedeeF|PsychicSeed|PsychicSurge|FollowMe,HealingWish,Psychic,TrickRoom|Relaxed|28,,28,,,|F|||50|]Kingambit||BlackGlasses|Defiant|IronHead,KowtowCleave,Protect,SuckerPunch|Brave|28,28,,,,|M|||50|"
   },
   {
     "id": "84eaab0c5fd8",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Charizard · Farigiraf · Garchomp · Incineroar · Sylveon · Venusaur",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/84eaab0c5fd8",
     "packed": "Charizard||CharizarditeY|Blaze|AncientPower,HeatWave,Protect,WeatherBall|Modest|28,,20,,,12|M|||50|]Farigiraf||SitrusBerry|ArmorTail|HelpingHand,Psychic,Thunderbolt,TrickRoom|Quiet|12,,20,,20,|M|||50|]Garchomp||ChoiceScarf|RoughSkin|DragonClaw,Earthquake,RockSlide,StompingTantrum|Adamant|,28,,,,28|M|||50|]Incineroar||ChopleBerry|Intimidate|DarkestLariat,FakeOut,FlareBlitz,PartingShot|Adamant|28,12,4,,12,|M|||50|]Sylveon||FairyFeather|Pixilate|HyperVoice,Moonblast,Protect,Yawn|Modest|12,,28,20,,|M|||50|]Venusaur||FocusSash|Chlorophyll|LeafStorm,Protect,SleepPowder,SludgeBomb|Modest|,,,28,,28|M|||50|"
   },
   {
     "id": "a2cb02f188bd",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Charizard · Froslass · Garchomp · Kingambit · Sneasler · Whimsicott",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/a2cb02f188bd",
     "packed": "Charizard||CharizarditeY|Blaze|HeatWave,Protect,SolarBeam,WeatherBall|Modest|20,,28,,,12|M|||50|]Froslass||Froslassite|CursedBody|AuroraVeil,Blizzard,Protect,ShadowBall|Timid|28,,,,,28|F|||50|]Garchomp||LifeOrb|RoughSkin|DragonClaw,Earthquake,Protect,RockSlide|Jolly|4,28,,,,28|M|||50|]Kingambit||ChopleBerry|Defiant|IronHead,KowtowCleave,LowKick,SuckerPunch|Adamant|28,20,4,,,|M|||50|]Sneasler||WhiteHerb|Unburden|CloseCombat,DireClaw,Protect,RockTomb|Adamant|12,20,,,,28|M|||50|]Whimsicott||FocusSash|Prankster|Encore,Moonblast,Protect,Tailwind|Timid|,,,28,,28|M|||50|"
   },
   {
     "id": "2bfaeb795054",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Charizard · Indeedee · Kingambit · Kommo-o · Meowstic-F · Sneasler",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/2bfaeb795054",
     "packed": "Charizard||CharizarditeY|Blaze|AncientPower,HeatWave,Protect,WeatherBall|Modest|28,,4,,12,4|M|||50|]Indeedee||FocusSash|PsychicSurge|EnergyBall,ExpandingForce,Imprison,TrickRoom|Timid|,,,28,,28|M|||50|]Kingambit||ChopleBerry|Defiant|IronHead,KowtowCleave,Protect,SuckerPunch|Adamant|28,4,12,,12,|M|||50|]Kommo-o||Leftovers|Soundproof|AuraSphere,ClangingScales,ClangorousSoul,Protect|Modest|4,,,20,,28|M|||50|]Meowstic|MeowsticF|Meowsticite|Competitive|ExpandingForce,FakeOut,Protect,Thunderbolt|Timid|,,,28,,28|F|||50|]Sneasler||PsychicSeed|Unburden|CloseCombat,DireClaw,Protect,RockSlide|Adamant|,28,,,,28|M|||50|"
   },
   {
     "id": "7910c78c6630",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Corviknight · Excadrill · Indeedee · Salamence · Sneasler · Tyranitar",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/7910c78c6630",
     "packed": "Corviknight||PsychicSeed|MirrorArmor|BraveBird,BulkUp,PowerTrip,Roost|Careful|28,,,,12,12|M|||50|]Excadrill||FocusSash|SandRush|HighHorsepower,IronHead,Protect,RockSlide|Jolly|,28,,,,28|M|||50|]Indeedee||ChoiceScarf|PsychicSurge|ExpandingForce,MysticalFire,Protect,Trick|Modest|,,,28,,28|M|||50|]Salamence||Salamencite|Intimidate|DracoMeteor,Flamethrower,HyperVoice,Protect|Timid|,,,28,,28|M|||50|]Sneasler||WhiteHerb|Unburden|CloseCombat,Coaching,DireClaw,Protect|Adamant|20,4,,,4,28|M|||50|]Tyranitar||Tyranitarite|SandStream|KnockOff,LowKick,Protect,RockSlide|Jolly|12,12,,,,28|M|||50|"
   },
   {
     "id": "1d194a2f44df",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Dragonite · Floette-Eternal · Gholdengo · Incineroar · Rillaboom · Sneasler",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/1d194a2f44df",
     "packed": "Dragonite||Dragoninite|InnerFocus|DragonPulse,HeatWave,Protect,Tailwind|Modest|,,,28,,28|M|||50|]Floette|FloetteEternal|Floettite|FlowerVeil|CalmMind,DazzlingGleam,DrainingKiss,Protect|Modest|28,,12,4,,12|F|||50|]Gholdengo||LifeOrb|GoodasGold|MakeItRain,NastyPlot,Protect,ShadowBall|Modest|20,,4,,20,4|N|||50|]Incineroar||SitrusBerry|Intimidate|FakeOut,FlareBlitz,PartingShot,Taunt|Impish|28,,4,,,20|M|||50|]Rillaboom||MiracleSeed|GrassySurge|FakeOut,GrassyGlide,HighHorsepower,WoodHammer|Adamant|20,12,,,4,12|M|||50|]Sneasler||WhiteHerb|Unburden|CloseCombat,DireClaw,Protect,RockTomb|Adamant|20,4,4,,4,12|M|||50|"
   },
   {
     "id": "b09a2ed8b5a3",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Farigiraf · Garchomp · Incineroar · Sneasler · Sylveon · Torkoal",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/b09a2ed8b5a3",
     "packed": "Farigiraf||SitrusBerry|ArmorTail|HelpingHand,Protect,Psychic,TrickRoom|Sassy|28,,12,,20,|M|||50|]Garchomp||GarchompiteZ|RoughSkin|DracoMeteor,Flamethrower,PowerGem,Protect|Modest|,,,28,,28|M|||50|]Incineroar||ChopleBerry|Intimidate|DarkestLariat,FakeOut,FlareBlitz,PartingShot|Adamant|28,12,4,,12,|M|||50|]Sneasler||WhiteHerb|Unburden|CloseCombat,FakeOut,GunkShot,Protect|Adamant|20,,12,,,28|M|||50|]Sylveon||FairyFeather|Pixilate|Detect,HyperBeam,HyperVoice,Yawn|Modest|12,,28,20,,|M|||50|]Torkoal||Charcoal|Drought|EarthPower,Eruption,Protect,WeatherBall|Quiet|28,,,28,4,|M|||50|"
   },
   {
     "id": "a67454252741",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Garchomp · Gholdengo · Incineroar · Raichu · Rillaboom · Volcarona",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/a67454252741",
     "packed": "Garchomp||GarchompiteZ|RoughSkin|DragonPulse,EarthPower,PowerGem,Protect|Modest|,,4,28,,28|M|||50|]Gholdengo||LifeOrb|GoodasGold|MakeItRain,NastyPlot,Protect,ShadowBall|Modest|12,,,4,20,20|N|||50|]Incineroar||SitrusBerry|Intimidate|DarkestLariat,FakeOut,FlareBlitz,PartingShot|Impish|28,,20,,12,|M|||50|]Raichu||RaichuniteY|LightningRod|FakeOut,FocusBlast,Protect,ZapCannon|Timid|28,,4,,,20|M|||50|]Rillaboom||MiracleSeed|GrassySurge|FakeOut,GrassyGlide,Uturn,WoodHammer|Adamant|20,28,,,4,4|M|||50|]Volcarona||RockyHelmet|FlameBody|Overheat,RagePowder,StruggleBug,Tailwind|Timid|12,,28,,,20|M|||50|"
   },
   {
     "id": "c0fb3d490cd7",
-    "format": "gen9championsvgc2026regmc",
+    "format": "gen9championsvgc2026regmd",
     "name": "Gengar · Incineroar · Kommo-o · Politoed · Rillaboom · Vivillon",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9championsvgc2026regmc/c0fb3d490cd7",
     "packed": "Gengar||Gengarite|CursedBody|PerishSong,Protect,ShadowBall,SludgeBomb|Modest|28,,12,,4,4|M|||50|]Incineroar||PasshoBerry|Intimidate|FakeOut,FlareBlitz,PartingShot,Protect|Relaxed|28,,20,,12,|M|||50|]Kommo-o||Leftovers|Soundproof|AuraSphere,ClangingScales,ClangorousSoul,Protect|Modest|4,,,20,,28|M|||50|]Politoed||SitrusBerry|Drizzle|Encore,PerishSong,Protect,WeatherBall|Calm|28,,20,,4,|M|||50|]Rillaboom||OccaBerry|GrassySurge|FakeOut,GrassyGlide,Protect,Uturn|Adamant|28,4,,,28,|M|||50|]Vivillon||FocusSash|CompoundEyes|Hurricane,Protect,RagePowder,SleepPowder|Timid|,,4,20,,28|M|||50|"
@@ -272,5 +272,12 @@ window.BATTLE_SAMPLE_TEAMS = [
     "name": "Zarude Sun by Ewin",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9ou/9793d7c1b230",
     "packed": "Ceruledge||FocusSash|WeakArmor|BitterBlade,CloseCombat,Poltergeist,SwordsDance|Adamant|,252,,,4,252|M||||,,,,,Fairy]Cresselia||EjectButton|Levitate|LunarDance,Moonlight,Psychic,ThunderWave|Calm|252,,180,,56,20|F|,0,,,,|||,,,,,Ghost]Great Tusk||AssaultVest|Protosynthesis|CloseCombat,HeadlongRush,IceSpinner,RapidSpin|Adamant|52,252,,,,204|N||||,Fighting,,,,Steel]Ninetales||HeatRock|Drought|Encore,HealingWish,Overheat,WillOWisp|Timid|192,,,72,,244|M|,0,,,,|||,,,,,Fairy]Walking Wake||WiseGlasses|Protosynthesis|DracoMeteor,DragonTail,HydroSteam,WeatherBall|Timid|12,,,244,,252|N||||,,,,,Fairy]Zarude||Leftovers|LeafGuard|KnockOff,PowerWhip,SwordsDance,Synthesis|Jolly|32,252,4,,16,204|N||||,,,,,Poison"
+  },
+  {
+    "id": "regmd-discharge-sun",
+    "name": "Regidrago and Mega Charizard Y sun",
+    "format": "gen9championsvgc2026regmd",
+    "packed": "Regidrago||DragonFang|DragonsMaw|DragonEnergy,EarthPower,DracoMeteor,Protect|Timid|,,,32,2,32||||50|]Whimsicott||FocusSash|Prankster|Tailwind,Moonblast,Encore,Protect|Timid|,,,32,2,32||||50|]Charizard||CharizarditeY|Blaze|WeatherBall,HeatWave,SolarBeam,Protect|Modest|28,,14,,3,21|||S|50|]Sneasler||WhiteHerb|Unburden|CloseCombat,GunkShot,RockTomb,Protect|Adamant|24,12,,,,30||||50|]Gholdengo||ChoiceSpecs|GoodasGold|MakeItRain,ShadowBall,PowerGem,Trick|Modest|27,,9,17,1,12||||50|]Garchomp||LifeOrb|SandVeil|Earthquake,StompingTantrum,DragonClaw,Protect|Jolly|,32,2,,,32||||50|",
+    "source": "./credits.html"
   }
 ];

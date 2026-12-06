@@ -49,7 +49,7 @@
   if (sampleMenu) {
     const samples = window.BATTLE_SAMPLE_TEAMS || [];
     const add = $('team-sample-add'), source = $('team-sample-source');
-    const formats = {gen9ou:'Gen 9 OU',gen9championsvgc2026regmc:'Champions VGC Reg M-C'};
+    const formats = {gen9ou:'Gen 9 OU',gen9championsvgc2026regmd:'Champions VGC Reg M-D'};
     for (const [format, label] of Object.entries(formats)) {
       const group = el('optgroup');
       group.label = label;

@@ -198,7 +198,7 @@ def finalize():
     write_json(OUT / 'offline-manifest.json', {'version':version,'totalBytes':sum(p['bytes'] for p in packs),'packs':packs,'files':index})
     worker = (ROOT / 'web/sw-template.js').read_text(encoding='utf-8').replace('__VERSION__',version)
     (OUT / 'sw.js').write_text(worker,encoding='utf-8')
-    write_json(OUT / 'browser-build-info.json', {'source':'November 2026 RandBats worker update' if metadata else 'Existing packaged September 2026 source release','botUpdate':metadata,'formats':['gen9championsvgc2026regmc','gen9ou','gen9randombattle','gen9randomdoublesbattle'],'version':version,'staticSprites':True,'sound':False,'neuralModels':False,'sourceArchiveBytes':source_out.stat().st_size,'offlineBytes':sum(p['bytes'] for p in packs),'offlineFiles':len(index)})
+    write_json(OUT / 'browser-build-info.json', {'source':'Reviewed browser update' if metadata else 'Existing packaged September 2026 source release','botUpdate':metadata,'formats':['gen9championsvgc2026regmd','gen9ou','gen9randombattle'],'version':version,'staticSprites':True,'sound':False,'neuralModels':False,'sourceArchiveBytes':source_out.stat().st_size,'offlineBytes':sum(p['bytes'] for p in packs),'offlineFiles':len(index)})
     print(json.dumps({'version':version,'offlineMiB':round(sum(p['bytes'] for p in packs)/1048576,1),'files':len(index),'packs':len(packs),'sourceMiB':round(source_out.stat().st_size/1048576,1)}))
 
 

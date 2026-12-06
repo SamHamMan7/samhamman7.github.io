@@ -1,28 +1,28 @@
 {
-  "archive": "bot-updates/puzzle-feedback-v1.zip",
-  "sha256": "2683bf0b41c5e51f8d18fee71ee049468e549be1a83d61a92fbac26b2f270d9e",
+  "archive": "bot-updates/discharge-regmd.zip",
+  "sha256": "89b5793ac5b2ff00f6f439bc32fd3c766787c36f47eeee3fb81f79ac1769fa4b",
   "botUpdate": {
     "sourceCommit": "f098078",
-    "updated": "2026-11-22",
-    "policy": "public-set response search for Very Strong RandBats",
-    "otherFormats": "unchanged stable singles/doubles controllers",
+    "updated": "2026-12-05",
     "browserAdapter": "static sprites, move animations on, silent",
-    "championsArena": "Every Champions level (Medium, Strong, Very Strong) runs the stable Discharge search (native-reply-control); lower levels sample more widely among near-best moves and leads",
-    "ratedPlay": "Every game is rated: the rating on this device picks Medium, Strong or Very Strong (all Discharge); no unrated picker",
     "variety": "Champions bot goes through its whole team pool in a shuffled order before repeating, remixes sets only with moves, items and abilities that published teams gave the same species, and samples wider among near-best moves",
-    "switching": "No switch penalty: the Discharge search decides switches on its own",
-    "randomBattle": "Very Strong Random Battles use a port of Foul Play (GPL-3.0) searching with poke-engine (MIT) compiled to WebAssembly; the previous bot is the fallback",
     "gameReview": "Finished Champions games are saved in the browser (last 8); review.html replays one in the Champions worker and shows, per decision, what Discharge would have played in the player seat, its win-chance estimate and the replies it expected",
     "damageGame": "damage.html asks the Champions worker (calc message) for a position built from two pool teams and all 16 Showdown damage rolls of one move, for a guessing game",
-    "puzzles": "Showdown controls, labelled turn and local search score. Native matchup preview and a faster Modest Dragonite on the MC501 player practice roster. Local verdicts and comments export with a seeded replay record."
+    "puzzles": "Showdown controls, labelled turn and local search score. Native matchup preview and a faster Modest Dragonite on the MC501 player practice roster. Local verdicts and comments export with a seeded replay record.",
+    "foulPlayPortFix": "foul-play-port-v2 from bot commit 10f9c03: opponents searched at their real HP (fainted ones out), Toxic counter, opponent's pending move after a fast U-turn, trapped status, Choice/Assault Vest/Taunt/locked-move locks, Revival Blessing targets a fainted teammate; a named error if poke-engine.wasm fails to load",
+    "policy": "One fixed offline opponent in each format",
+    "championsArena": "Reg M-D plays Discharge v2 search, with a local simulator and rotating full teams.",
+    "randomBattle": "Discharge RB uses the browser Foul Play port with poke-engine WebAssembly.",
+    "ou": "Discharge OU uses the strongest bundled offline OU policy."
   },
   "expectedWorkers": {
-    "ai.worker.js": "dec75daabfb61afa9dc8ab5275cf0092677d4934728dc98222553bfc7116e834",
-    "engine.worker.js": "2d607ee54d431783c075b75aac71c8deedf1844e1f5cd068bcf0ac4ed15cd88b"
+    "main.js": "44a92bc2a4812536296439a8ed6bcf9071f939b33627d7031c5707accb2a65a0",
+    "ai.worker.js": "12035e2999e0690dafc2e4e7106ebd4cb43680a254bf426955d32c6c48409b7a",
+    "engine.worker.js": "b9f58b830bb2e1514803737372b4c914c73ad8788b7ab5b0330d18d868a1e7c0"
   },
   "championsWorker": {
     "file": "web/champions.worker.js",
-    "sha256": "fdecfab7171d88e4778bf248c8789a953dfd577bccc5b7b341651078956a221e",
-    "builtFrom": "puzzle-feedback-v1 overlay and pinned Showdown a5df8274e85b0889bf2a9b3422a08b39732374fc"
+    "sha256": "53c0112e63e4b9d215f17e1792d68d4da2538795cb623119fa455aaddc157336",
+    "builtFrom": "Reg M-D browser overlay and pinned Showdown 3d2b7c4d040a68d4c7790ba594699fa02ccbf070"
   }
 }

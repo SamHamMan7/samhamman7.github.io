@@ -57,14 +57,16 @@ from bot commit `fbe416b`. The personal pages, static/silent browser adapter,
 prepared media and other games are preserved. No Arena credentials or neural
 weights are hosted.
 
-**Champions VGC (Reg M-C)** now runs fully in the browser: `champions.worker.js`
-bundles the pinned Showdown simulator (base + champions data only) and the same
-stable search Discharge uses on vgc.bot. "Very Strong" is that search (about
-1-3 s per turn); Medium/Strong use the quick lookahead. The worker is prebuilt
-from bot commit `5e8e9e8` with `node scripts/build-champions-browser.mjs`
-(CI has no pinned simulator), committed as `web/champions.worker.js`, and its
-SHA-256 is checked in `bot-updates/current.json`. Its source is in the overlay
-archive and the source download.
+**December 2026 format update.** The Showdown menu offers Champions VGC
+Reg M-D, Gen 9 OU and Gen 9 Random Battle. Each format has one fixed
+opponent. Champions uses Discharge v2 search. Random Battle uses the
+browser Foul Play port and its poke-engine WebAssembly build. OU uses
+the bundled offline OU policy. Ratings are local practice ratings.
+
+The Champions worker bundles the released M-D Showdown simulator. The
+website verifies the prebuilt worker's SHA-256 in
+`bot-updates/current.json`. Its source is in the overlay archive and
+source download. The same worker runs damage practice and new puzzles.
 
 To update the workers again, use a fresh checkout and an existing committed bot:
 
