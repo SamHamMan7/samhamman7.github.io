@@ -1,38 +1,37 @@
-// The dashboard unlocks a profile by its passphrase. Profiles and their data
-// stay in this browser and can be moved with Export / Import.
+// Owner profiles follow the verified site unlock. Invitees keep independent
+// local profiles and can move them with Export / Import.
 window.Profile = (() => {
   const read = (k, f) => { try { return JSON.parse(localStorage.getItem(k)) ?? f; } catch { return f; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const OWN = ['dash-links-2', 'dash-tasks', 'dash-tasks-v', 'dash-notes', 'dash-timer', 'dash-focus-tally', 'dash-grades', 'dash-grades-at', 'hac-user', 'hac-data', 'gpa-settings'];
   const ACCENTS = { amber: 'Amber', coral: 'Coral', rose: 'Rose', mint: 'Mint', sky: 'Sky', violet: 'Violet', slate: 'Slate' };
   const MODES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
-  // Set to {salt, hash} to make Sam's passphrase the same on every device (see profile dialog).
-  const OWNER_LOCK = null;
+  const siteOwner = window.SiteGate?.status()?.kind === 'owner';
   const STARTER_APPS = [['Claude', 'https://claude.ai/'], ['ChatGPT', 'https://chatgpt.com/'], ['Gmail', 'https://mail.google.com/'], ['Google Drive', 'https://drive.google.com/'], ['Classroom', 'https://classroom.google.com/'], ['YouTube', 'https://www.youtube.com/'], ['Desmos', 'https://www.desmos.com/calculator'], ['Khan Academy', 'https://www.khanacademy.org/'], ['Quizlet', 'https://quizlet.com/'], ['AMC Trivial', 'https://amctrivial.com/'], ['USNCO quizzes', 'https://usnco-quizzes.web.app/'], ['Wikipedia', 'https://www.wikipedia.org/'], ['GitHub', 'https://github.com/'], ['Aniko', 'https://www.aniko.ai/']];
   let list = read('profiles', null); if (!Array.isArray(list)) list = [];
-  // Sam's account is only offered in a browser that already holds it: one where it has a
-  // passphrase, or where Sam's dashboard was used before accounts existed. Everywhere else it
-  // does not appear at all; it reaches a new device only through an exported account file.
-  const legacy = (() => { try { return ['dash-tasks', 'dash-links-2', 'dash-grades', 'dash-notes', 'signed-in:'].some(k => localStorage.getItem(k) !== null); } catch { return false; } })();
-  const owner = list.find(p => p.id === '');
-  if (owner && !owner.lock && !legacy) list = list.filter(p => p !== owner);
-  if (!owner && legacy) list.unshift({ id: '', name: 'Sam', accent: 'amber', classes: true });
+  let owner = list.find(p => p.id === '');
+  if (siteOwner && !owner) {
+    owner = { id: '', name: 'Sam', accent: 'amber', classes: true };
+    list.unshift(owner);
+  }
+  const localProfiles = () => list.filter(p => p.id !== '');
   const NOBODY = { id: '?', name: '', accent: 'amber', classes: false };
-  let me = list.find(p => p.id === read('profile-active', '')) || list[0] || NOBODY;
+  const me = siteOwner ? owner : localProfiles().find(p => p.id === read('profile-active', '')) || localProfiles()[0] || NOBODY;
   const prefix = p => p.id ? `p:${p.id}:` : '';
-  const lockOf = p => (p.id === '' && OWNER_LOCK) || p.lock || null;
+  const lockOf = p => p.lock || null;
   const token = p => 'signed-in:' + p.id;
   const session = { get: k => { try { return sessionStorage.getItem(k) ?? localStorage.getItem(k); } catch { return null; } }, set: (k, v, keep) => { try { sessionStorage.setItem(k, v); keep ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} }, drop: k => { try { sessionStorage.removeItem(k); localStorage.removeItem(k); } catch {} }, kept: k => { try { return localStorage.getItem(k) !== null; } catch { return false; } } };
   const proof = p => lockOf(p) ? lockOf(p).hash : null;
-  // Signed in means this browser holds the account's proof. Until then nothing of it is read or shown.
-  // Every account needs a passphrase; one without it must set one at the next sign-in.
-  const signedIn = me !== NOBODY && !!proof(me) && session.get(token(me)) === proof(me);
+  const signedIn = siteOwner || (me !== NOBODY && !!proof(me) && session.get(token(me)) === proof(me));
   const key = k => (signedIn ? prefix(me) : 'locked:') + k;
   const digest = async (pass, salt) => { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']); const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 150000 }, k, 256); return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join(''); };
   const makeLock = async pass => { const salt = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); return { salt, hash: await digest(pass, salt) }; };
   const persist = () => write('profiles', list);
   const enter = (p, keep) => { session.set(token(p), proof(p), keep); write('profile-active', p.id); location.reload(); };
-  const signOut = () => { session.drop(token(me)); location.reload(); };
+  const signOut = () => {
+    if (siteOwner) return window.SiteGate.lockDevice();
+    session.drop(token(me)); location.reload();
+  };
   // Before sign-in the intro uses the look last picked on this device.
   const look = signedIn ? { accent: me.accent, mode: me.mode } : read('intro-look', {});
   const applyLook = l => { document.documentElement.dataset.accent = ACCENTS[l.accent] ? l.accent : 'amber'; };
@@ -46,8 +45,13 @@ window.Profile = (() => {
   // An exported account file carries the account's settings, data and passphrase lock.
   async function importFile(file, note, keep) {
     try {
-      const d = JSON.parse(await file.files[0].text()); if (d.kind !== 'my-site-profile' || !d.profile || typeof d.data !== 'object' || !d.profile.lock || !d.profile.lock.hash || !d.profile.lock.salt) throw 0;
-      const isOwner = d.profile.owner === true, p = { id: isOwner ? '' : Date.now().toString(36), name: String(d.profile.name || 'Imported').slice(0, 20), accent: ACCENTS[d.profile.accent] ? d.profile.accent : 'amber', mode: MODES[d.profile.mode] ? d.profile.mode : 'auto', classes: !!d.profile.classes, lock: { salt: String(d.profile.lock.salt), hash: String(d.profile.lock.hash) } };
+      const d = JSON.parse(await file.files[0].text());
+      if (d.kind !== 'my-site-profile' || !d.profile || !d.data || typeof d.data !== 'object') throw 0;
+      const isOwner = d.profile.owner === true;
+      const lock = d.profile.lock;
+      if (isOwner ? !siteOwner : !lock?.hash || !lock?.salt) throw 0;
+      const p = { id: isOwner ? '' : Date.now().toString(36), name: String(d.profile.name || 'Imported').slice(0, 20), accent: ACCENTS[d.profile.accent] ? d.profile.accent : 'amber', mode: MODES[d.profile.mode] ? d.profile.mode : 'auto', classes: !!d.profile.classes };
+      if (lock?.hash && lock?.salt) p.lock = {salt: String(lock.salt), hash: String(lock.hash)};
       if (isOwner) list = list.filter(x => x.id !== ''); list.push(p);
       for (const k of OWN) if (d.data[k] !== undefined) write(prefix(p) + k, d.data[k]);
       persist(); write('profile-active', p.id); session.drop(token(p)); location.reload();
@@ -102,11 +106,11 @@ window.Profile = (() => {
       if (unlocking) {
         // Old local dashboards may still need an initial lock. Keeping their
         // profile id lets them keep the exact same storage keys.
-        for (const p of list.filter(p => !lockOf(p))) {
+        for (const p of localProfiles().filter(p => !lockOf(p))) {
           link('Set up ' + p.name, () => showForm('setup', p));
         }
         link('Add a local profile', () => showForm('setup'));
-      } else if (list.some(p => lockOf(p))) {
+      } else if (localProfiles().some(p => lockOf(p))) {
         link('Back to unlock', () => showForm());
       }
 
@@ -115,7 +119,7 @@ window.Profile = (() => {
         submit.disabled = true;
         message.textContent = '';
         try {
-          const candidates = list.filter(p => lockOf(p));
+          const candidates = localProfiles().filter(p => lockOf(p));
           const matches = [];
           for (const p of candidates) {
             const { salt, hash } = lockOf(p);
@@ -170,13 +174,13 @@ window.Profile = (() => {
     card.append(heading, body, message, imp, file, note);
     root.append(card);
     document.body.append(root);
-    if (list.some(p => lockOf(p))) showForm();
-    else showForm('setup', list.find(p => p === me) || null);
+    if (localProfiles().some(p => lockOf(p))) showForm();
+    else showForm('setup', localProfiles().find(p => p === me) || null);
   }
   if (!signedIn) {
     document.documentElement.classList.add('locked');
     // Deferred scripts run before DOMContentLoaded; wait for it so the icon set has loaded.
-    if (document.readyState === 'complete') intro(); else document.addEventListener('DOMContentLoaded', intro);
+    if (document.readyState !== 'loading') intro(); else document.addEventListener('DOMContentLoaded', intro);
   }
 
   // Profile menu
@@ -198,8 +202,8 @@ window.Profile = (() => {
       const modeRow = el('div', 'mode-row'), lookBtn = el('button', '', 'Colours, light or dark…'); lookBtn.type = 'button'; lookBtn.dataset.openSettings = 'look';
       lookBtn.addEventListener('click', () => dialog.close()); modeRow.append('Look', lookBtn);
       const cls = el('label', 'profile-check'), box = el('input'); box.type = 'checkbox'; box.checked = !!me.classes; cls.append(box, 'Show Sam’s class calendar on Home (week, tests, countdowns)'); box.addEventListener('change', () => { me.classes = box.checked; persist(); });
-      const fixed = me.id === '' && OWNER_LOCK, has = !!lockOf(me);
-      const lockRow = el('div', 'profile-lock'), lp = field('password', has ? 'New passphrase' : 'Passphrase', 'Passphrase', 'new-password'), lb = el('button', '', has ? 'Change' : 'Set passphrase'), lr = el('button', 'linkish', 'Remove'), ln = el('p', 'small muted', fixed ? 'This account’s passphrase is built into the site and is the same on every device.' : 'Unlocking asks for this passphrase. There is no reset if you forget it.');
+      const fixed = siteOwner, has = !!lockOf(me);
+      const lockRow = el('div', 'profile-lock'), lp = field('password', has ? 'New passphrase' : 'Passphrase', 'Passphrase', 'new-password'), lb = el('button', '', has ? 'Change' : 'Set passphrase'), lr = el('button', 'linkish', 'Remove'), ln = el('p', 'small muted', fixed ? 'Your site passphrase also unlocks this dashboard.' : 'Unlocking asks for this passphrase. There is no reset if you forget it.');
       lb.type = lr.type = 'button'; lr.hidden = true; lockRow.hidden = !!fixed;
       lb.addEventListener('click', async () => { if (lp.value.length < 6) { ln.textContent = 'Use at least 6 characters.'; return; } try { const keep = session.kept(token(me)); me.lock = await makeLock(lp.value); persist(); session.set(token(me), me.lock.hash, keep); draw(); } catch { ln.textContent = 'This browser can’t set a passphrase here.'; } });
       lr.addEventListener('click', () => { const keep = session.kept(token(me)); delete me.lock; persist(); session.set(token(me), 'yes', keep); draw(); });
@@ -215,7 +219,7 @@ window.Profile = (() => {
       file.addEventListener('change', () => importFile(file, note));
       del.hidden = me.id === '';
       del.addEventListener('click', () => { if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Really delete? Click again'; return; } for (const k of OWN) try { localStorage.removeItem(key(k)); } catch {} session.drop(token(me)); list = list.filter(p => p !== me); persist(); write('profile-active', ''); location.reload(); });
-      const note = el('p', 'small muted', 'Export saves a copy of this profile. Import it on another device and unlock it with the same passphrase.');
+      const note = el('p', 'small muted', siteOwner ? 'Export saves a local dashboard backup. To restore it, unlock the site as the owner on the other device, then use Import.' : 'Export saves a local profile backup. Import it on another device and unlock it with the same passphrase.');
       tools.append(exp, imp, file, del); body.append(tools, note);
     };
     chip.addEventListener('click', () => { draw(); dialog.showModal(); });

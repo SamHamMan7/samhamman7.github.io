@@ -126,8 +126,8 @@ Browsers without Ed25519 in Web Crypto (very old ones) see a message saying so a
 Tests: `node --test tests/gate.test.mjs` (a throwaway key is derived in the test; the shipped key
 is never changed).
 
-After the gate, the Home dashboard has its own browser-only profiles (unlock with a profile
-passphrase); Sam's profile carries the class calendar and school links.
+The owner passphrase opens the Home dashboard directly in every browser. Sam's profile carries
+the class calendar and school links. Invited visitors can still set up a separate local profile.
 
 ## Look
 
