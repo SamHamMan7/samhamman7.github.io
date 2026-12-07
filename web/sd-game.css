@@ -4,7 +4,8 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0}
-a{color:var(--accent)}
+a{color:var(--link)}
+a:hover{color:var(--link-hover)}
 .wrap{max-width:1280px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left,0px)) 48px max(16px,env(safe-area-inset-right,0px));display:grid;gap:16px}
 .top{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 .top h1{font-size:26px;line-height:1.15;margin:0 auto 0 0;letter-spacing:-.01em}

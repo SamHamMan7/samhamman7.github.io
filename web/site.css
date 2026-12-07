@@ -8,8 +8,8 @@ html { -webkit-text-size-adjust: 100%; }
 body { min-height: 100vh; }
 [hidden] { display: none !important; }
 img, svg { display: block; max-width: 100%; }
-a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
-a:hover { color: var(--accent-hi); }
+a { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { color: var(--link-hover); }
 h1, h2, h3 { color: var(--text); text-wrap: balance; }
 p { margin: 0 0 12px; }
 .small { font-size: 13px; }
@@ -36,8 +36,8 @@ input, select, textarea, button { font: inherit; }
 }
 :where(.primary, button[type=submit], #download-offline):hover { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 @media (prefers-reduced-motion: no-preference) { :where(button, .button):active:not(:disabled) { transform: scale(0.96); transition-duration: 0.08s; } }
-.linkish { min-height: 32px; padding: 4px 2px; border: 0; background: none; box-shadow: none; color: var(--accent); font-weight: 600; border-radius: 6px; }
-.linkish:hover { background: none; color: var(--accent-hi); text-decoration: underline; }
+.linkish { min-height: 32px; padding: 4px 2px; border: 0; background: none; box-shadow: none; color: var(--link); font-weight: 600; border-radius: 6px; }
+.linkish:hover { background: none; color: var(--link-hover); text-decoration: underline; }
 :where(input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, textarea) {
   min-height: 42px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line);
   background: var(--well); color: var(--text); font: 400 15px/1.35 var(--sans); max-width: 100%;

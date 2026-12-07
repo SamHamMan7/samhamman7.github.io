@@ -143,6 +143,6 @@ fixed; Save battery). Look settings are kept per device. `DESIGN.md` records the
 `web/sync.js` lets the owner's browser data (dashboard, profiles, tasks, notes, grades, teams,
 puzzle progress, look) follow the owner to another computer. It is encrypted in the browser
 (AES-GCM, key from the owner passphrase with its own salt) and stored by a small Cloudflare Worker
-(`sync-worker/`, free plan) that accepts uploads only when signed by the owner key. While `SYNC_URL`
+(`sync-worker/`, free plan) that requires the owner key for reads and writes. While `SYNC_URL`
 in `web/sync.js` is empty, sync is off and Settings → Sync says "Sync not set up yet". Deploy steps are
 in `sync-worker/README.md`. Invited visitors never sync. Tests: `node --test tests/sync.test.mjs`.

@@ -14,9 +14,9 @@
   const AAD = new TextEncoder().encode('site-sync-v1');
   const META = 'site-sync-meta';
   const MAX_BYTES = 2 * 1024 * 1024;
-  const LOOK_ONLY = new Set(['site-look', 'intro-look']);
-  // Kept per device: the gate's pass and caches, sync's own notes, and dashboard sign-ins.
-  const skip = k => k === 'site-gate-pass' || k === 'site-gate-revoked' || k === 'site-gate-v1' || k.startsWith('site-sync-') || k.startsWith('signed-in:');
+  const LOOK_ONLY = new Set(['site-look', 'intro-look', 'study-section']);
+  // Device sessions and invitee profiles stay on their original device.
+  const skip = k => k === 'profile-active' || k === 'hac-pass' || ['site-gate-', 'site-sync-', 'signed-in:', 'p:', 'locked:'].some(prefix => k.startsWith(prefix));
   const subtle = globalThis.crypto && globalThis.crypto.subtle;
   const enc = new TextEncoder(), dec = new TextDecoder();
   const b64u = bytes => { let s = ''; const a = new Uint8Array(bytes); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -41,6 +41,10 @@
     return JSON.parse(dec.decode(plain));
   }
   const message = (version, sha, ts) => `sync-v1:${version}:${sha}:${ts}`;
+  async function readHeaders(signer, ts = Date.now()) {
+    const sig = await subtle.sign({name: 'Ed25519'}, signer, enc.encode(`sync-read-v1:${ts}`));
+    return {'X-Site-Sync-Time': String(ts), 'X-Site-Sync-Proof': b64u(sig)};
+  }
   async function buildPut(version, bytes, signer, ts = Date.now()) {
     const sha = hex(await subtle.digest('SHA-256', bytes));
     const sig = await subtle.sign({name: 'Ed25519'}, signer, enc.encode(message(version, sha, ts)));
@@ -56,15 +60,36 @@
   };
   function snapshot() {
     const out = {};
-    for (const k of ls.keys().filter(k => !skip(k)).sort()) out[k] = ls.get(k);
+    for (const k of ls.keys().filter(k => !skip(k)).sort()) {
+      if (k === 'profiles') {
+        const owner = profiles(ls.get(k)).find(p => p?.id === '');
+        if (owner) {
+          out[k] = JSON.stringify([shareProfile(owner)]);
+        }
+      } else {
+        out[k] = ls.get(k);
+      }
+    }
     return out;
+  }
+  function profiles(raw) {
+    try { const value = JSON.parse(raw); return Array.isArray(value) ? value : []; } catch { return []; }
+  }
+  function shareProfile({id, name, accent, mode, classes}) {
+    return {id, name, accent, mode, classes};
   }
   const digest = async obj => hex(await subtle.digest('SHA-256', enc.encode(JSON.stringify(obj))));
   const readMeta = () => { try { return JSON.parse(ls.get(META)) || {version: 0}; } catch { return {version: 0}; } };
   const writeMeta = m => ls.set(META, JSON.stringify(m));
   function apply(items) {
-    for (const k of ls.keys()) if (!skip(k) && !(k in items)) ls.drop(k);
-    for (const [k, v] of Object.entries(items)) if (!skip(k) && typeof v === 'string') ls.set(k, v);
+    for (const k of ls.keys()) if (k !== 'profiles' && !skip(k) && !Object.hasOwn(items, k)) ls.drop(k);
+    for (const [k, v] of Object.entries(items)) if (k !== 'profiles' && !skip(k) && typeof v === 'string') ls.set(k, v);
+    const local = profiles(ls.get('profiles'));
+    const incoming = profiles(items.profiles).find(p => p?.id === '');
+    if (incoming) {
+      const oldOwner = local.find(p => p?.id === '');
+      ls.set('profiles', JSON.stringify([{...shareProfile(incoming), ...(oldOwner?.lock ? {lock: oldOwner.lock} : {})}, ...local.filter(p => p?.id !== '')]));
+    }
   }
 
   // ---- keys for this page (or remembered on this device, non-extractable, in IndexedDB) ----
@@ -93,23 +118,24 @@
   const when = t => new Date(t).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
 
   async function remote() {
-    const r = await fetch(SYNC_URL + '/blob', {cache: 'no-store'});
+    const r = await fetch(SYNC_URL + '/blob', {cache: 'no-store', headers: await readHeaders(keys.signer), signal: AbortSignal.timeout(8000)});
     if (!r.ok) throw new Error('The sync server answered ' + r.status + '.');
     return r.json();
   }
-  async function pull(record) {
+  async function pull(record, reload = true) {
     const data = await decrypt(unb64u(record.ciphertext), keys.aes);
-    apply(data.items || {});
+    if (!data?.items || typeof data.items !== 'object' || Array.isArray(data.items)) throw new Error('Unexpected synced data');
+    apply(data.items);
     writeMeta({version: record.version, hash: await digest(snapshot()), at: Date.now()});
-    say('Pulled the copy saved ' + when(data.savedAt || record.ts) + '. Reloading…');
-    setTimeout(() => location.reload(), 600);
+    say('Pulled the copy saved ' + when(data.savedAt || record.ts) + '.');
+    if (reload) setTimeout(() => location.reload(), 600);
   }
   async function push(base) {
     const items = snapshot();
     const bytes = await encrypt({savedAt: Date.now(), items}, keys.aes);
     if (bytes.length > MAX_BYTES) { say(`Too much to sync: ${(bytes.length / 1048576).toFixed(1)} MB, the limit is 2 MB.`); return false; }
     const body = await buildPut(base + 1, bytes, keys.signer);
-    const r = await fetch(SYNC_URL + '/blob', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), keepalive: bytes.length < 60000});
+    const r = await fetch(SYNC_URL + '/blob', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), keepalive: bytes.length < 60000, signal: AbortSignal.timeout(8000)});
     if (r.status === 409) return 'conflict';
     if (!r.ok) { let e = ''; try { e = (await r.json()).error; } catch {} throw new Error(e || 'The sync server answered ' + r.status + '.'); }
     writeMeta({version: body.version, hash: await digest(items), at: Date.now()});
@@ -119,7 +145,7 @@
 
   // Pull when the other copy is newer and this device hasn't changed; push when only this one has;
   // ask when both have.
-  async function syncNow({quiet = false} = {}) {
+  async function syncNow({quiet = false, reload = true} = {}) {
     if (!state.configured || !keys || state.busy || !isOwner()) return;
     state.busy = true; changed();
     try {
@@ -128,7 +154,7 @@
       const fresh = !meta.hash;
       const dirty = fresh ? Object.keys(items).some(k => !LOOK_ONLY.has(k)) : hash !== meta.hash;
       if ((record.version || 0) > (meta.version || 0)) {
-        if (!dirty) { await pull(record); return; }
+        if (!dirty) { await pull(record, reload); return; }
         state.conflict = {record, fresh};
         say('');
         showConflict();
@@ -136,7 +162,7 @@
       }
       if (dirty || !record.version) {
         const pushed = await push(record.version || 0);
-        if (pushed === 'conflict') { state.busy = false; return syncNow({quiet}); }
+        if (pushed === 'conflict') { state.conflict = {record: await remote(), fresh}; showConflict(); }
       } else if (!quiet) say('Up to date (synced ' + when(meta.at || Date.now()) + ').');
       else changed();
     } catch (e) {
@@ -149,11 +175,14 @@
     state.busy = true; changed();
     try {
       if (choice === 'pull') await pull(c.record);
-      else await push(c.record.version);
+      else if (await push(c.record.version) === 'conflict') {
+        state.conflict = {...c, record: await remote()};
+        showConflict();
+      }
     } catch (e) { say('Sync failed: ' + e.message); } finally { state.busy = false; changed(); }
   }
 
-  async function start(pass, keep) {
+  async function start(pass, keep, options) {
     if (!state.configured) return false;
     const signer = window.SiteGate && SiteGate.signer();
     if (!signer) return false;
@@ -161,7 +190,7 @@
     state.remembered = !!keep;
     if (keep) await remember(keys);
     changed();
-    await syncNow();
+    await syncNow(options);
     return true;
   }
   async function enable(pass, keep) {
@@ -231,18 +260,20 @@
     if (!state.configured || !subtle) return;
     if (window.SiteGate) await SiteGate.ready;
     if (!isOwner()) return;
-    const pass = SiteGate.consumeUnlock();
-    if (pass) { await start(pass, false); return; }
-    const kept = await remembered();
-    if (kept && kept.aes && kept.signer) { keys = kept; state.remembered = true; changed(); syncNow({quiet: true}); }
+    try {
+      const pass = SiteGate.consumeUnlock();
+      if (pass) { await start(pass, false, {reload: false}); return; }
+      const kept = await remembered();
+      if (kept && kept.aes && kept.signer) { keys = kept; state.remembered = true; changed(); await syncNow({quiet: true, reload: false}); }
+    } catch {
+      say('Sync could not start. Your data is still on this device.');
+    }
   }
   if (typeof document !== 'undefined' && document.addEventListener) {
-    addEventListener('sitegate', () => { if (state.configured && !keys && isOwner()) { const pass = SiteGate.consumeUnlock(); if (pass) start(pass, false); } });
     document.addEventListener('visibilitychange', () => { if (document.hidden && keys && !state.conflict) syncNow({quiet: true}); });
     setInterval(() => { if (!document.hidden && keys && !state.conflict) syncNow({quiet: true}); }, 180000);
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   }
 
-  window.SiteSync = {configured: state.configured, state, renderPane, syncNow, enable, forget, on: fn => listeners.add(fn),
-    deriveKey, encrypt, decrypt, buildPut, message, snapshot};
+  window.SiteSync = {configured: state.configured, state, renderPane, boot, syncNow, enable, forget, on: fn => listeners.add(fn),
+    deriveKey, encrypt, decrypt, buildPut, message, readHeaders, snapshot};
 })();

@@ -12,5 +12,6 @@ if (!gate.status()) {
   });
 }
 
+await window.SiteSync?.boot();
 await import('./profile.js');
 await Promise.all([import('./dashboard.js'), import('./grades.js')]);

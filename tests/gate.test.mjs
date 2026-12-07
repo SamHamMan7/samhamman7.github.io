@@ -108,7 +108,9 @@ test('tampered invites are refused', async () => {
   const [body, sig] = invite({name: 'Alex'}).split('.');
   const changed = b64u(Buffer.from(Buffer.from(body, 'base64url').toString().replace('Alex', 'Eve!'))) + '.' + sig;
   assert.equal((await page({hash: '#invite=' + changed}).gate.ready).reason, 'invalid');
-  const flipped = body + '.' + sig.slice(0, -2) + (sig.endsWith('AA') ? 'AB' : 'AA');
+  const signature = Buffer.from(sig, 'base64url');
+  signature[0] ^= 1;
+  const flipped = body + '.' + b64u(signature);
   assert.equal((await page({hash: '#invite=' + flipped}).gate.ready).reason, 'invalid');
   assert.equal((await page({hash: '#invite=garbage'}).gate.ready).reason, 'invalid');
 });

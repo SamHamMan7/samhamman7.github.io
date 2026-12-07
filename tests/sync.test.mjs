@@ -5,13 +5,19 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
-import {checkPut, handle, message, PUBLIC_KEY, ORIGINS} from '../sync-worker/worker.js';
+import {checkPut, handle, message, PUBLIC_KEY, ORIGINS, SyncStore} from '../sync-worker/worker.js';
 
 const subtle = webcrypto.subtle;
-function loadClient() {
-  const ctx = {crypto: webcrypto, TextEncoder, TextDecoder, atob, btoa, localStorage: {getItem: () => null, setItem() {}, removeItem() {}}};
+function loadClient({storage = {}, siteGate, fetch, url} = {}) {
+  Object.defineProperties(storage, {
+    getItem: {value: k => storage[k] ?? null},
+    setItem: {value: (k, v) => { storage[k] = v; }},
+    removeItem: {value: k => { delete storage[k]; }},
+  });
+  const ctx = {crypto: webcrypto, TextEncoder, TextDecoder, atob, btoa, AbortSignal, fetch, localStorage: storage, SiteGate: siteGate};
   ctx.window = ctx;
-  vm.runInNewContext(readFileSync(new URL('../web/sync.js', import.meta.url), 'utf8'), ctx);
+  const code = readFileSync(new URL('../web/sync.js', import.meta.url), 'utf8');
+  vm.runInNewContext(url ? code.replace(/const SYNC_URL = '[^']*';/, `const SYNC_URL = '${url}';`) : code, ctx);
   return ctx.SiteSync;
 }
 const sync = loadClient();
@@ -19,15 +25,14 @@ const pair = await subtle.generateKey({name: 'Ed25519'}, true, ['sign', 'verify'
 const testKey = Buffer.from(await subtle.exportKey('raw', pair.publicKey)).toString('base64url');
 const key = await sync.deriveKey('test-only sync passphrase');
 
-test('the shipped worker and client keep the owner key, a separate salt, and sync off until configured', () => {
+test('the worker and client keep the owner key and a separate encryption salt', () => {
   assert.equal(PUBLIC_KEY, 'Hkx1gZ3vE-Nfy1JzpaVe0TRfI4kgAPMUVhbsnDWPaLs');
   assert.deepEqual(ORIGINS, ['https://samhamman7.github.io', 'http://127.0.0.1:4175']);
   const client = readFileSync(new URL('../web/sync.js', import.meta.url), 'utf8');
   const gate = readFileSync(new URL('../web/gate.js', import.meta.url), 'utf8');
   const salt = /const SALT = '([^']+)'/;
   assert.notEqual(client.match(salt)[1], gate.match(salt)[1]);
-  assert.match(client, /const SYNC_URL = '';/);
-  assert.equal(sync.configured, false);
+  assert.match(client, /const SYNC_URL = '(?:|https:\/\/[^']+\.workers\.dev)';/);
 });
 
 test('encrypt and decrypt round-trip the data', async () => {
@@ -70,25 +75,63 @@ test('the worker accepts an owner-signed upload and refuses forged, stale, repla
 });
 
 test('the worker stores and serves the blob, with CORS only for the site', async () => {
-  const kv = new Map();
-  const env = {SYNC: {get: async (k, type) => kv.has(k) ? (type === 'json' ? JSON.parse(kv.get(k)) : kv.get(k)) : null, put: async (k, v) => { kv.set(k, v); }}};
+  const store = fakeStore();
   const site = {Origin: 'https://samhamman7.github.io'};
-  let r = await handle(new Request('https://w.example/blob', {headers: site}), env, {publicKey: testKey});
+  const auth = {...site, ...await sync.readHeaders(pair.privateKey)};
+  let r = await handle(new Request('https://w.example/blob', {headers: site}), store, {publicKey: testKey});
+  assert.equal(r.status, 401);
+  r = await handle(new Request('https://w.example/blob', {headers: auth}), store, {publicKey: testKey});
   assert.deepEqual(await r.json(), {version: 0});
   assert.equal(r.headers.get('Access-Control-Allow-Origin'), 'https://samhamman7.github.io');
   const blob = await sync.encrypt({items: {a: '1'}}, key);
   const body = JSON.stringify(await sync.buildPut(1, blob, pair.privateKey));
-  r = await handle(new Request('https://w.example/blob', {method: 'PUT', headers: {...site, 'Content-Type': 'application/json'}, body}), env, {publicKey: testKey});
-  assert.equal(r.status, 200);
-  r = await handle(new Request('https://w.example/blob', {method: 'PUT', headers: site, body}), env, {publicKey: testKey});
-  assert.equal(r.status, 409);
-  const stored = await (await handle(new Request('https://w.example/blob'), env)).json();
+  const put = () => handle(new Request('https://w.example/blob', {method: 'PUT', headers: {...site, 'Content-Type': 'application/json'}, body}), store, {publicKey: testKey});
+  const outcomes = await Promise.all([put(), put()]);
+  assert.deepEqual(outcomes.map(r => r.status).sort(), [200, 409]);
+  const stored = await (await handle(new Request('https://w.example/blob', {headers: auth}), store, {publicKey: testKey})).json();
   assert.equal(stored.version, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(await sync.decrypt(Buffer.from(stored.ciphertext, 'base64url'), key))), {items: {a: '1'}});
-  r = await handle(new Request('https://w.example/blob', {headers: {Origin: 'https://evil.example'}}), env);
+  r = await handle(new Request('https://w.example/blob', {headers: {Origin: 'https://evil.example'}}), store);
   assert.equal(r.status, 403);
   assert.equal(r.headers.get('Access-Control-Allow-Origin'), null);
-  r = await handle(new Request('https://w.example/blob', {method: 'OPTIONS', headers: {Origin: 'http://127.0.0.1:4175'}}), env);
+  r = await handle(new Request('https://w.example/blob', {method: 'OPTIONS', headers: {Origin: 'http://127.0.0.1:4175'}}), store);
   assert.equal(r.status, 204);
   assert.match(r.headers.get('Access-Control-Allow-Methods'), /PUT/);
+});
+
+function fakeStore() {
+  const kv = new Map();
+  const txn = {get: async key => kv.get(key), put: async (key, value) => { kv.set(key, value); }};
+  let chain = Promise.resolve();
+  return new SyncStore({storage: {get: txn.get, transaction: fn => {
+    const run = chain.then(() => fn(txn));
+    chain = run.catch(() => {});
+    return run;
+  }}}).store;
+}
+
+test('owner sign-in restores a new browser before the dashboard initializes', async () => {
+  const store = fakeStore(), url = 'https://w.example', pass = 'test-only sync passphrase';
+  const opens = kind => ({status: () => ({kind}), ready: Promise.resolve(), consumeUnlock: () => pass, signer: () => pair.privateKey});
+  const requests = [];
+  const fetch = (dest, init) => {
+    requests.push(init.method ?? 'GET');
+    return handle(new Request(dest, init), store, {publicKey: testKey});
+  };
+  const home = {
+    'dash-notes': '"home note"', showdown_teams: 'sample packed team',
+    'site-gate-pass': 'local session', 'signed-in:': 'local proof', 'p:guest:dash-notes': '"guest note"',
+    profiles: JSON.stringify([{id: '', name: 'Owner', lock: {hash: 'local proof'}}, {id: 'guest', name: 'Guest'}]),
+  };
+  await loadClient({url, siteGate: opens('owner'), fetch, storage: home}).boot();
+  assert.deepEqual(requests, ['GET', 'PUT']);
+  const school = {'site-look': '{}', 'study-section': 'general'};
+  await loadClient({url, siteGate: opens('owner'), fetch, storage: school}).boot();
+  assert.deepEqual(requests, ['GET', 'PUT', 'GET']);
+  assert.equal(school['dash-notes'], home['dash-notes']);
+  assert.equal(school.showdown_teams, home.showdown_teams);
+  assert.deepEqual(JSON.parse(school.profiles), [{id: '', name: 'Owner'}]);
+  for (const localOnly of ['site-gate-pass', 'signed-in:', 'p:guest:dash-notes']) assert.equal(school[localOnly], undefined);
+  await loadClient({url, siteGate: opens('invite'), fetch, storage: {}}).boot();
+  assert.equal(requests.length, 3);
 });

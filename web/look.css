@@ -8,8 +8,8 @@
 /* ---------- Tokens: Slate after dark, flat ---------- */
 :root {
   color-scheme: dark;
-  --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
-  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --sans: system-ui, "Segoe UI", sans-serif;
+  --display: var(--sans);
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   --r-xl: 14px; --r-lg: 10px; --r-md: 8px;
   --mn-bg: #101113; --mn-panel: #18191c; --mn-surface: #1a1b1f; --mn-surface-2: #202126; --mn-well: #0b0c0d;
@@ -21,6 +21,8 @@
   --pane-edge: var(--line);
   --surface: var(--mn-surface); --surface-2: var(--mn-surface-2); --well: var(--mn-well);
   --accent: var(--mn-accent); --accent-hi: var(--mn-accent-hi); --focus: var(--mn-focus); --on-accent: var(--mn-on-accent);
+  --link: color-mix(in srgb, var(--accent) 68%, var(--text));
+  --link-hover: color-mix(in srgb, var(--accent-hi) 64%, var(--text));
   --text: #ecedee; --muted: #a3a7ae; --faint: #8b8f97;
   --line: rgba(255, 255, 255, 0.09); --line-strong: rgba(255, 255, 255, 0.17); --raised: rgba(255, 255, 255, 0.06);
   --danger: #ff7b72; --ok: #7fcf9a; --warn: #f0b659; --info: #7fb0ff;
@@ -124,8 +126,6 @@
   background: var(--bg);
   color: var(--text);
   font: 16px/1.5 var(--sans);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
 }
 :root:is([data-finish="glass"], [data-finish="clear"]) .lk-ground {
   background:
