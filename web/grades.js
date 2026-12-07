@@ -104,7 +104,11 @@ window.SiteGrades = (() => {
       if (!work.classes.length) throw new Error('Signed in, but no classes were found on the grades page.');
       if (run) view = { ...work, fetchedAt: out.fetchedAt, run };
       else {
-        data = { ...work, fetchedAt: out.fetchedAt, reportCard: out.pages.reportCard ? readReportCard(out.pages.reportCard) : data?.reportCard || null, transcript: out.pages.transcript ? readTranscript(out.pages.transcript) : data?.transcript || null };
+        // the averages before this sync, kept while they differ, so each class can show its trend
+        const before = data?.classes ? Object.fromEntries(data.classes.map(c => [c.name, c.average])) : null;
+        const moved = before && work.classes.some(c => c.average !== null && before[c.name] !== undefined && before[c.name] !== c.average);
+        const previous = moved ? { averages: before, at: data.fetchedAt } : data?.previous || null;
+        data = { ...work, previous, fetchedAt: out.fetchedAt, reportCard: out.pages.reportCard ? readReportCard(out.pages.reportCard) : data?.reportCard || null, transcript: out.pages.transcript ? readTranscript(out.pages.transcript) : data?.transcript || null };
         save('hac-data', data); view = null;
         // the Home panel's short list follows the current grading period
         save('dash-grades', data.classes.map(c => [c.name, c.average === null ? '' : String(c.average)])); save('dash-grades-at', data.fetchedAt);
@@ -128,32 +132,71 @@ window.SiteGrades = (() => {
   // Past due with no score: what HAC and GradeWay call missing.
   const dueDate = d => { const m = String(d).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? new Date(+m[3], +m[1] - 1, +m[2]) : null; };
   const isMissing = a => { const v = String(a.score ?? '').trim(), d = dueDate(a.due); return /^(m|z|missing)$/i.test(v) || (!v && !!d && d < new Date(new Date().toDateString())); };
-  const ring = (n, size = 64) => { const r = el('span', 'gr-ring' + (n === null ? '' : ' g-' + letter(n))); r.style.setProperty('--p', String(Math.max(0, Math.min(100, n ?? 0)))); r.style.setProperty('--s', size + 'px'); r.append(el('span', 'gr-ring-n', n === null ? '–' : fmt(n, 1))); return r; };
+  // A class at a glance, in the manner of GradeWay: the average large with its letter, a bar in the
+  // letter's colour, the change since the last sync that moved it, and the latest scores. "Details"
+  // opens the category weights in place; "All assignments" opens the full table with what-if.
+  const expanded = new Set();
+  const arrow = up => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 12 12'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = up ? '<path d="M6 2.5L10 8H2z" fill="currentColor"/>' : '<path d="M6 9.5L2 4h8z" fill="currentColor"/>'; return s; };
+  const shortDate = d => { const x = dueDate(d); return x ? x.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''; };
+  function trendOf(c) {
+    const prev = !view && data?.previous?.averages ? data.previous.averages[c.name] : undefined;
+    if (prev === undefined || prev === null || c.average === null) return null;
+    const d = c.average - prev; return Math.abs(d) < 0.005 ? null : d;
+  }
   function classCard(c) {
-    const card = el('button', 'gr-class' + (openClass === c.name ? ' open' : '') + (c.average === null ? '' : ' gc-' + letter(c.average))); card.type = 'button'; card.setAttribute('aria-expanded', String(openClass === c.name));
-    const proj = projected(c), missing = c.assignments.filter(isMissing).length;
-    const body = el('span', 'gr-class-body'), top = el('span', 'gr-class-top');
-    top.append(el('span', 'gr-class-name', c.name)); if (missing) top.append(el('span', 'gr-missing', `${missing} missing`));
-    body.append(top);
-    if (proj !== null && Math.abs(proj - (c.average ?? 0)) > .004) body.append(el('span', 'gr-proj ' + (proj > (c.average ?? 0) ? 'up' : 'down'), `What-if ${fmt(proj)} (HAC ${fmt(c.average)})`));
-    const bars = el('span', 'gr-bars');
-    for (const k of c.categories) { const row = el('span', 'gr-bar'), fill = el('span', 'gr-bar-fill' + (k.percent === null ? '' : ' g-' + letter(k.percent))); fill.style.width = Math.max(0, Math.min(100, k.percent ?? 0)) + '%'; const track = el('span', 'gr-bar-track'); track.append(fill); row.append(el('span', 'gr-bar-name', `${k.name.replace(/\s*grades?$/i, '')}${k.weight ? ' ' + fmt(k.weight, 0) + '%' : ''}`), track, el('span', 'gr-bar-n', k.percent === null ? '–' : fmt(k.percent, 0))); bars.append(row); }
-    if (!c.categories.length) bars.append(el('span', 'gr-class-sub', `${c.assignments.filter(a => num(a.score) !== null).length} graded`));
-    body.append(bars);
-    card.append(ring(proj ?? c.average), body);
-    card.addEventListener('click', () => { openClass = openClass === c.name ? null : c.name; draw(); document.getElementById('gr-detail')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    const proj = projected(c), shown = proj ?? c.average, L = letter(shown), missing = c.assignments.filter(isMissing).length, isOpen = expanded.has(c.name);
+    const card = el('article', 'gr-class' + (openClass === c.name ? ' open' : '') + (shown === null ? '' : ' gc-' + L));
+    const head = el('div', 'gr-class-top');
+    const title = el('div', 'gr-class-title'); title.append(el('h3', 'gr-class-name', c.name));
+    if (missing) title.append(el('span', 'gr-missing', `${missing} missing`));
+    head.append(title, el('span', 'gr-letter' + (L ? ' g-' + L : ''), L || '–'));
+    const big = el('div', 'gr-big');
+    const n = el('strong', 'gr-pct-big', shown === null ? '–' : fmt(shown, 1)); if (shown !== null) n.append(el('small', '', '%'));
+    big.append(n);
+    const t = trendOf(c);
+    if (proj !== null && Math.abs(proj - (c.average ?? 0)) > .004) big.append(el('span', 'gr-proj ' + (proj > (c.average ?? 0) ? 'up' : 'down'), `What-if (HAC ${fmt(c.average)})`));
+    else if (t !== null) { const tr = el('span', 'gr-trend ' + (t > 0 ? 'up' : 'down')); tr.append(arrow(t > 0), `${fmt(Math.abs(t), 1)} since ${new Date(data.previous.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`); big.append(tr); }
+    const meter = el('span', 'gr-meter'), fill = el('span', 'gr-meter-fill'); fill.style.width = Math.max(0, Math.min(100, shown ?? 0)) + '%'; meter.append(fill); meter.setAttribute('aria-hidden', 'true');
+    card.append(head, big, meter);
+    // the latest scores
+    const graded = c.assignments.map((a, i) => ({ a, i, d: dueDate(a.due), s: num(a.score) })).filter(x => x.s !== null && x.a.total).sort((x, y) => (y.d || 0) - (x.d || 0) || y.i - x.i).slice(0, 3);
+    if (graded.length) {
+      const list = el('ul', 'gr-recent');
+      for (const { a, s } of graded) { const pct = s / a.total * 100, li = el('li', 'g-row-' + letter(pct)); li.append(el('span', 'gr-recent-name', a.name), el('span', 'gr-recent-date', shortDate(a.due)), el('span', 'gr-pct', fmt(pct, 0))); list.append(li); }
+      card.append(list);
+    } else card.append(el('p', 'gr-class-sub', `${c.assignments.length ? 'No scores yet' : 'No assignments listed'} this grading period.`));
+    // categories, on expand
+    const more = el('div', 'gr-class-more'); more.id = 'gr-more-' + c.name.replace(/[^a-z0-9]+/gi, '-'); more.hidden = !isOpen;
+    const bars = el('div', 'gr-bars');
+    for (const k of c.categories) { const row = el('span', 'gr-bar'), f = el('span', 'gr-bar-fill' + (k.percent === null ? '' : ' g-' + letter(k.percent))); f.style.width = Math.max(0, Math.min(100, k.percent ?? 0)) + '%'; const track = el('span', 'gr-bar-track'); track.append(f); row.append(el('span', 'gr-bar-name', k.name.replace(/\s*grades?$/i, '')), el('span', 'gr-bar-w', k.weight ? fmt(k.weight, 0) + '%' : ''), track, el('span', 'gr-bar-n', k.percent === null ? '–' : fmt(k.percent, 1))); bars.append(row); }
+    if (c.categories.length) { const h = el('p', 'gr-more-title'); h.append(el('span', '', 'Category'), el('span', '', 'Weight'), el('span', '', ''), el('span', '', 'Avg')); more.append(h, bars); }
+    else more.append(el('p', 'gr-class-sub', `${c.assignments.filter(a => num(a.score) !== null).length} graded, no category weights listed.`));
+    const actions = el('div', 'gr-class-actions');
+    const toggle = el('button', 'linkish', isOpen ? 'Hide details' : 'Details'); toggle.type = 'button'; toggle.setAttribute('aria-expanded', String(isOpen)); toggle.setAttribute('aria-controls', more.id);
+    toggle.addEventListener('click', () => { if (expanded.has(c.name)) expanded.delete(c.name); else expanded.add(c.name); draw(); });
+    const all = el('button', '', openClass === c.name ? 'Close assignments' : 'All assignments'); all.type = 'button'; all.setAttribute('aria-expanded', String(openClass === c.name));
+    all.addEventListener('click', () => { openClass = openClass === c.name ? null : c.name; draw(); document.getElementById('gr-detail')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    actions.append(toggle, all);
+    card.append(more, actions);
     return card;
   }
   function summary(show) {
     const box = el('div', 'gr-hero'), avgs = show.classes.map(c => c.average).filter(n => n !== null), avg = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
     const set = Object.assign({ honors: .5, ap: 1, types: {} }, load('gpa-settings', {})), g = gpa(show.classes.filter(c => c.average !== null).map(c => ({ grade: c.average, type: set.types[c.name] || guessType(c.name) })), set);
-    const missing = show.classes.reduce((n, c) => n + c.assignments.filter(isMissing).length, 0), sorted = [...show.classes].filter(c => c.average !== null).sort((a, b) => b.average - a.average);
-    const stat = (value, label) => { const d = el('div', 'gr-hero-stat'); d.append(el('strong', '', value), el('span', '', label)); return d; };
-    const main = el('div', 'gr-hero-main'); main.append(el('span', 'gr-hero-label', view ? 'Past grading period' : 'This grading period'), el('strong', 'gr-hero-avg', avg === null ? '–' : fmt(avg, 1)), el('span', 'gr-hero-sub', 'average across ' + show.classes.length + ' classes'));
+    const missing = show.classes.reduce((n, c) => n + c.assignments.filter(isMissing).length, 0);
+    const counts = { A: 0, B: 0, C: 0, F: 0 }; for (const n of avgs) counts[letter(n)]++;
+    const stat = (value, label, cls = '') => { const d = el('div', 'gr-hero-stat ' + cls); d.append(el('strong', '', value), el('span', '', label)); return d; };
+    const main = el('div', 'gr-hero-main');
+    const big = el('div', 'gr-hero-big'); big.append(el('strong', 'gr-hero-avg', avg === null ? '–' : fmt(avg, 1)), el('span', 'gr-letter' + (avg === null ? '' : ' g-' + letter(avg)), avg === null ? '–' : letter(avg)));
+    main.append(el('span', 'gr-hero-label', (view ? 'Past grading period' : 'This grading period') + ' · overall'), big, el('span', 'gr-hero-sub', 'average across ' + show.classes.length + ' classes'));
+    // how the classes split by letter, as one bar
+    const mix = el('div', 'gr-mix'); mix.setAttribute('role', 'img'); mix.setAttribute('aria-label', Object.entries(counts).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(', ') || 'no averages yet');
+    for (const [k, v] of Object.entries(counts)) if (v) { const seg = el('span', 'g-' + k); seg.style.flex = String(v); seg.title = `${v} ${k}`; mix.append(seg); }
+    const legend = el('div', 'gr-mix-key'); for (const [k, v] of Object.entries(counts)) if (v) { const i = el('span'); i.append(el('i', 'g-' + k), `${v} ${k}`); legend.append(i); }
+    main.append(mix, legend);
     const stats = el('div', 'gr-hero-stats');
     if (g) stats.append(stat(g.weighted.toFixed(2), 'weighted GPA'), stat(g.unweighted.toFixed(2), 'unweighted GPA'));
-    stats.append(stat(String(missing), missing === 1 ? 'missing assignment' : 'missing assignments'));
-    if (sorted.length > 1) stats.append(stat(sorted[0].name, 'strongest · ' + fmt(sorted[0].average, 1)));
+    stats.append(stat(String(missing), missing === 1 ? 'missing assignment' : 'missing assignments', missing ? 'bad' : ''));
     box.append(main, stats); return box;
   }
   function wi(c) { if (!whatIf.has(c.name)) whatIf.set(c.name, { edits: new Map(), extra: [] }); return whatIf.get(c.name); }

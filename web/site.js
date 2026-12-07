@@ -67,7 +67,7 @@
       const result = await rpc(registration.active, 'status');
       if (result.ready) finish();
       else show(`Optional download: about ${Math.ceil(manifest.totalBytes / 1048576)} MB. Use Wi-Fi before your trip.`);
-    } catch (error) { show('Offline saving could not start: ' + error.message); }
+    } catch { show('Offline saving couldn’t start. Reload this page on Wi-Fi and try again; you can still play while online.'); }
   }
   button.addEventListener('click', async () => {
     if (downloading) return;

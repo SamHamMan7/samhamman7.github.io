@@ -39,7 +39,7 @@ node audit-puzzle-feedback.mjs path/to/puzzle-feedback.json
 ```
 
 Use Games → Download for offline on Wi-Fi and wait for Ready for offline.
-About 63 MB includes all three games, sprites, and the rest of the site. Browser
+About 71 MB includes all three games, sprites, and the rest of the site. Browser
 storage can be cleared by the device; check readiness before a trip.
 Physical phone performance has not been verified.
 
@@ -92,4 +92,57 @@ node serve.mjs
 
 Games tab: "My teams" lists the teams saved in the Showdown teambuilder (same browser storage), adds teams from pasted export text, and backs them up to a file.
 
-The site opens on an intro where you sign in or create an account. Accounts live in the browser only (no server); Sam's account is built in and carries the class calendar and school links.
+## Who can get in (the gate)
+
+`web/gate.js` loads first in every page's `<head>` (the Showdown page gets it from `assemble.py`)
+and hides the page until this browser is let in. Two ways in:
+
+- **Owner:** type the owner passphrase on the lock screen. The browser derives an Ed25519 key from it
+  (PBKDF2-SHA256, 600000 rounds, the salt in `gate.js`) and lets you in only if its public key is the
+  one in `gate.js`. Only the public key, the salt and the round count are in the code; the passphrase
+  and private key are never stored. The device then keeps a signed owner pass (one year).
+- **Invite:** as the owner, open Settings → Access → Invite someone, give a name or note and an expiry
+  (7, 30, 90 days or a year), enter the passphrase to sign, then copy the link
+  (`https://samhamman7.github.io/#invite=CODE`) or the code. A visitor who opens the link, or presses
+  "I have an invite code" on the lock screen and pastes it, is let in; the invite is remembered in that
+  browser, checked again on every load, and stops working when it expires. Settings → Access →
+  "Invites made on this device" lists each invite's id.
+
+**To withdraw an invite**, add its id to `web/gate-revoked.json`, then rebuild and publish:
+
+```json
+{
+  "revoked": ["Ab3dE5fG7hI9", {"id": "Xy8wV6uT4sR2", "note": "lost phone"}]
+}
+```
+
+Browsers fetch that file fresh whenever they're online (the service worker never serves a stale copy
+while the network is up) and lock out a withdrawn invite on the next visit.
+
+**Be honest about what this is:** a static site in a public GitHub repository cannot truly restrict
+access. Every file, this gate included, can be downloaded and read, and someone determined can skip
+the lock in their own browser. The gate keeps casual visitors out; don't put secrets on the site.
+Browsers without Ed25519 in Web Crypto (very old ones) see a message saying so and stay locked.
+Tests: `node --test tests/gate.test.mjs` (a throwaway key is derived in the test; the shipped key
+is never changed).
+
+After the gate, the Home dashboard has its own browser-only profiles (unlock with a profile
+passphrase); Sam's profile carries the class calendar and school links.
+
+## Look
+
+The design follows Split Finish's dashboard (dash.splitfinish.com) and reuses its CSS and
+JavaScript with its author's permission (credited in `credits.html`): `web/look.css` (tokens, glass
+panes, controls), `web/look.js` (applies the look before the page draws), `web/glass.js` (the lens,
+the pointer light, sliding highlights, the entrance), `web/settings.js` (Settings: colours Slate,
+Moss, Tide, Plum, Honey, Mono; Glass, Clear or Flat panels; light or dark by device, by the sun, or
+fixed; Save battery). Look settings are kept per device. `DESIGN.md` records the system.
+
+## Owner sync (optional)
+
+`web/sync.js` lets the owner's browser data (dashboard, profiles, tasks, notes, grades, teams,
+puzzle progress, look) follow the owner to another computer. It is encrypted in the browser
+(AES-GCM, key from the owner passphrase with its own salt) and stored by a small Cloudflare Worker
+(`sync-worker/`, free plan) that accepts uploads only when signed by the owner key. While `SYNC_URL`
+in `web/sync.js` is empty, sync is off and Settings → Sync says "Sync not set up yet". Deploy steps are
+in `sync-worker/README.md`. Invited visitors never sync. Tests: `node --test tests/sync.test.mjs`.

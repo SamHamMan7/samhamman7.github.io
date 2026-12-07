@@ -35,7 +35,7 @@ window.Profile = (() => {
   const signOut = () => { session.drop(token(me)); location.reload(); };
   // Before sign-in the intro uses the look last picked on this device.
   const look = signedIn ? { accent: me.accent, mode: me.mode } : read('intro-look', {});
-  const applyLook = l => { document.documentElement.dataset.accent = ACCENTS[l.accent] ? l.accent : 'amber'; if (MODES[l.mode] && l.mode !== 'auto') document.documentElement.dataset.mode = l.mode; else delete document.documentElement.dataset.mode; };
+  const applyLook = l => { document.documentElement.dataset.accent = ACCENTS[l.accent] ? l.accent : 'amber'; };
   applyLook(look);
   if (signedIn && !me.classes) document.documentElement.classList.add('no-classes');
 
@@ -190,13 +190,13 @@ window.Profile = (() => {
       const head = el('div', 'profile-head'), who = el('div', 'profile-who'); who.append(avatar(me), el('h2', '', me.name)); const close = el('button', 'task-x', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Close'); close.addEventListener('click', () => dialog.close()); head.append(who, close); body.append(head);
       const out = el('button', '', 'Lock dashboard'); out.type = 'button'; out.className = 'profile-out'; out.addEventListener('click', signOut); body.append(out);
 
-      body.append(el('h3', 'eyebrow', 'Customize'));
+      body.append(el('h3', 'profile-sub', 'Customize'));
       const nameRow = el('label', 'profile-field'), nm = el('input'); nm.type = 'text'; nm.value = me.name; nm.maxLength = 20; nameRow.append('Name', nm); nm.addEventListener('change', () => { if (nm.value.trim()) { me.name = nm.value.trim(); persist(); } });
-      const colours = el('div', 'swatches'); colours.setAttribute('role', 'group'); colours.setAttribute('aria-label', 'Colour');
-      for (const [id, label] of Object.entries(ACCENTS)) { const s = el('button', 'swatch avatar-' + id); s.type = 'button'; s.title = label; s.setAttribute('aria-label', label); s.setAttribute('aria-pressed', String(me.accent === id)); s.addEventListener('click', () => { me.accent = id; persist(); document.documentElement.dataset.accent = id; draw(); }); colours.append(s); }
-      const modeRow = el('div', 'mode-row'), modeSeg = el('div', 'seg'); modeSeg.setAttribute('role', 'group'); modeSeg.setAttribute('aria-label', 'Light or dark');
-      for (const [id, label] of Object.entries(MODES)) { const b = el('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', String((me.mode || 'auto') === id)); b.addEventListener('click', () => { me.mode = id; persist(); applyLook(me); draw(); }); modeSeg.append(b); }
-      modeRow.append('Mode', modeSeg);
+      const colours = el('div', 'pswatches'); colours.setAttribute('role', 'group'); colours.setAttribute('aria-label', 'Avatar colour');
+      for (const [id, label] of Object.entries(ACCENTS)) { const s = el('button', 'pswatch avatar-' + id); s.type = 'button'; s.title = label; s.setAttribute('aria-label', label); s.setAttribute('aria-pressed', String(me.accent === id)); s.addEventListener('click', () => { me.accent = id; persist(); document.documentElement.dataset.accent = id; draw(); }); colours.append(s); }
+      // Colours, panel style and light or dark are the site's Settings (settings.js), kept per device.
+      const modeRow = el('div', 'mode-row'), lookBtn = el('button', '', 'Colours, light or dark…'); lookBtn.type = 'button'; lookBtn.dataset.openSettings = 'look';
+      lookBtn.addEventListener('click', () => dialog.close()); modeRow.append('Look', lookBtn);
       const cls = el('label', 'profile-check'), box = el('input'); box.type = 'checkbox'; box.checked = !!me.classes; cls.append(box, 'Show Sam’s class calendar on Home (week, tests, countdowns)'); box.addEventListener('change', () => { me.classes = box.checked; persist(); });
       const fixed = me.id === '' && OWNER_LOCK, has = !!lockOf(me);
       const lockRow = el('div', 'profile-lock'), lp = field('password', has ? 'New passphrase' : 'Passphrase', 'Passphrase', 'new-password'), lb = el('button', '', has ? 'Change' : 'Set passphrase'), lr = el('button', 'linkish', 'Remove'), ln = el('p', 'small muted', fixed ? 'This account’s passphrase is built into the site and is the same on every device.' : 'Unlocking asks for this passphrase. There is no reset if you forget it.');
@@ -207,7 +207,7 @@ window.Profile = (() => {
       const done = el('button', 'primary', 'Save and reload'); done.type = 'button'; done.addEventListener('click', () => location.reload());
       body.append(nameRow, colours, modeRow, cls, lockRow, ln, done);
 
-      body.append(el('h3', 'eyebrow', 'Move or remove'));
+      body.append(el('h3', 'profile-sub', 'Move or remove'));
       const tools = el('div', 'profile-tools'), exp = el('button', '', 'Export'), imp = el('button', '', 'Import'), file = el('input'), del = el('button', 'linkish', 'Delete this account');
       exp.type = imp.type = del.type = 'button'; file.type = 'file'; file.accept = 'application/json,.json'; file.hidden = true;
       exp.addEventListener('click', () => { const data = { kind: 'my-site-profile', profile: { name: me.name, accent: me.accent, mode: me.mode, classes: !!me.classes, owner: me.id === '', lock: me.lock }, data: Object.fromEntries(OWN.map(k => [k, read(key(k), null)]).filter(([, v]) => v !== null)) }; const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })); a.download = `my-site-${me.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'account'}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });

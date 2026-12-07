@@ -29,7 +29,7 @@
     if (!window.ShowdownScene) return;
     battle = window.ShowdownScene.show($('rv-frame'), $('rv-log'), fullLog());
     battle.seekTurn(0, true);
-    battle.subscribe(state => { $('sd-play').textContent = battle.paused ? '▶ Play' : '⏸ Pause'; $('nv-play').textContent = battle.paused ? 'Play' : 'Pause'; if (state === 'turn' || state === 'atqueueend') markTurn(battle.turn); });
+    battle.subscribe(state => { $('sd-play').textContent = battle.paused ? 'Play' : 'Pause'; $('nv-play').textContent = battle.paused ? 'Play' : 'Pause'; if (state === 'turn' || state === 'atqueueend') markTurn(battle.turn); });
     applySpeed('normal'); $('rv-player').hidden = false; $('rv-nav').hidden = false;
   }
   function seek(turn) { if (!battle) return; battle.seekTurn(Math.max(0, turn), true); markTurn(battle.turn); }

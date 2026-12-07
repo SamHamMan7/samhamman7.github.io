@@ -1,6 +1,6 @@
 const VERSION = '__VERSION__';
 const CACHE = 'math-play-' + VERSION;
-const CORE = ['/index.html', '/site.css', '/site.js', '/site-icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest', '/offline-manifest.json'];
+const CORE = ['/index.html', '/gate.js', '/look.js', '/look.css', '/site.css', '/site.js', '/site-icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest', '/offline-manifest.json'];
 let manifestPromise, downloading;
 const blobs = new Map();
 async function manifest() {
@@ -78,6 +78,11 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const path = url.pathname === '/' ? '/index.html' : decodeURI(url.pathname);
+    // The gate's list of withdrawn invites is read fresh whenever the network is there.
+    if (path === '/gate-revoked.json') {
+      try { const response = await fetch(event.request, {cache: 'no-store'}); if (response.ok) event.waitUntil(cache.put(path, response.clone()).catch(() => {})); return response; }
+      catch { const kept = (await cache.match(path)) || await fromPack(path); if (kept) return kept; return new Response('', {status: 503}); }
+    }
     const cached = await cache.match(path); if (cached) return cached;
     const packed = await fromPack(path); if (packed) return packed;
     try {
