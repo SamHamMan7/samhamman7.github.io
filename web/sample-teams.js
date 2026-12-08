@@ -1,4 +1,5 @@
-// Official Smogon sample teams from the pinned pkmn/teams catalogs.
+// Sample teams from the pinned pkmn/teams catalogs: official Smogon samples, plus two gen9ou
+// community teams from the same catalog (the OU bot's rotation).
 window.BATTLE_SAMPLE_TEAMS = [
   {
     "id": "bc3b108ebc4b",
@@ -272,6 +273,20 @@ window.BATTLE_SAMPLE_TEAMS = [
     "name": "Zarude Sun by Ewin",
     "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9ou/9793d7c1b230",
     "packed": "Ceruledge||FocusSash|WeakArmor|BitterBlade,CloseCombat,Poltergeist,SwordsDance|Adamant|,252,,,4,252|M||||,,,,,Fairy]Cresselia||EjectButton|Levitate|LunarDance,Moonlight,Psychic,ThunderWave|Calm|252,,180,,56,20|F|,0,,,,|||,,,,,Ghost]Great Tusk||AssaultVest|Protosynthesis|CloseCombat,HeadlongRush,IceSpinner,RapidSpin|Adamant|52,252,,,,204|N||||,Fighting,,,,Steel]Ninetales||HeatRock|Drought|Encore,HealingWish,Overheat,WillOWisp|Timid|192,,,72,,244|M|,0,,,,|||,,,,,Fairy]Walking Wake||WiseGlasses|Protosynthesis|DracoMeteor,DragonTail,HydroSteam,WeatherBall|Timid|12,,,244,,252|N||||,,,,,Fairy]Zarude||Leftovers|LeafGuard|KnockOff,PowerWhip,SwordsDance,Synthesis|Jolly|32,252,4,,16,204|N||||,,,,,Poison"
+  },
+  {
+    "id": "a8cbe887c05a",
+    "format": "gen9ou",
+    "name": "Chesnaught semi-stall",
+    "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9ou/a8cbe887c05a",
+    "packed": "Chesnaught||RockyHelmet|Bulletproof|BodyPress,IronDefense,KnockOff,Synthesis|Impish|252,,252,,4,|M||||,,,,,Ghost]Clodsire||Leftovers|Unaware|Earthquake,Recover,Spikes,Toxic|Careful|252,,,,252,4|M||||,,,,,Dark]Cresselia||Leftovers|Levitate|CalmMind,Moonlight,Psyshock,Thunderbolt|Calm|252,,,,252,4|F||||,,,,,Electric]Garganacl||HeavyDutyBoots|PurifyingSalt|BodyPress,Recover,SaltCure,StealthRock|Impish|248,,252,,,8|M||||,,,,,Water]Gholdengo||ChoiceScarf|GoodasGold|DazzlingGleam,MakeItRain,ShadowBall,Trick|Timid|,,,252,4,252|N|,0,,,,|||,,,,,Steel]Great Tusk||HeavyDutyBoots|Protosynthesis|CloseCombat,HeadlongRush,KnockOff,RapidSpin|Jolly|,164,,,92,252|N||||,Fighting,,,,Steel"
+  },
+  {
+    "id": "2da5a636ed6a",
+    "format": "gen9ou",
+    "name": "Dual Unaware balance",
+    "source": "https://github.com/pkmn/teams/blob/2a4d2d6ab862a9ceed79673dd060f56df14f11b8/gen9ou/2da5a636ed6a",
+    "packed": "Clodsire||BlackSludge|Unaware|Earthquake,Recover,StealthRock,Toxic|Careful|248,,8,,252,|M||||,,,,,Water]Corviknight||RockyHelmet|Pressure|BraveBird,Defog,Roost,Uturn|Impish|248,,252,,8,|M||||,,,,,Water]Kingambit||ChoiceBand|SupremeOverlord|IronHead,KowtowCleave,LowKick,SuckerPunch|Adamant|248,252,,,8,|M||||,,,,,Dark]Ogerpon|OgerponWellspring|WellspringMask|WaterAbsorb|HornLeech,IvyCudgel,KnockOff,Uturn|Jolly|4,252,,,,252|F||||,Poison,,,,Water]Rotom|RotomWash|Leftovers|Levitate|HydroPump,PainSplit,VoltSwitch,WillOWisp|Calm|248,,8,,252,|N||||,,,,,Steel]Skeledirge||HeavyDutyBoots|Unaware|Hex,SlackOff,TorchSong,WillOWisp|Bold|248,,252,,8,|M|,0,,,,|||,,,,,Fairy"
   },
   {
     "id": "regmd-discharge-sun",

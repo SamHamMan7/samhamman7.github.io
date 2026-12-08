@@ -78,6 +78,16 @@ opponent. Champions uses Discharge v2 search. Random Battle uses the
 browser Foul Play port and its poke-engine WebAssembly build. OU uses
 the bundled offline OU policy. Ratings are local practice ratings.
 
+The OU bot picks its team for each game from 28 gen9ou teams: the 3
+original teams plus 25 curated pkmn/teams gen9ou teams. Each team passes
+the gen9ou validator and the team coherence filter. Rematches vary: each
+game draws a fresh random seed (`src/core/policy-seed.js` in
+`bot-updates/discharge-regmd-variety.zip`). The OU and Random Battle bots
+sample among their near-best moves with that seed, and OU also varies
+near-equal leads. Champions seeds its sampling from each game's random
+battle seed. `tests/bot-variety.test.mjs` replays the same matchup with
+fresh seeds and checks that the choices differ.
+
 The Champions worker bundles the released M-D Showdown simulator. The
 website verifies the prebuilt worker's SHA-256 in
 `bot-updates/current.json`. Its source is in the overlay archive and

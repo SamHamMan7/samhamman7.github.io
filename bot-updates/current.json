@@ -1,9 +1,9 @@
 {
-  "archive": "bot-updates/discharge-regmd.zip",
-  "sha256": "89b5793ac5b2ff00f6f439bc32fd3c766787c36f47eeee3fb81f79ac1769fa4b",
+  "archive": "bot-updates/discharge-regmd-variety.zip",
+  "sha256": "165842dcded412fb4a47235eb04a595de1ac2a6b1a7ab4590ec1bef282993335",
   "botUpdate": {
     "sourceCommit": "f098078",
-    "updated": "2026-12-05",
+    "updated": "2026-12-07",
     "browserAdapter": "static sprites, move animations on, silent",
     "variety": "Champions bot goes through its whole team pool in a shuffled order before repeating, remixes sets only with moves, items and abilities that published teams gave the same species, and samples wider among near-best moves",
     "gameReview": "Finished Champions games are saved in the browser (last 8); review.html replays one in the Champions worker and shows, per decision, what Discharge would have played in the player seat, its win-chance estimate and the replies it expected",
@@ -13,12 +13,14 @@
     "policy": "One fixed offline opponent in each format",
     "championsArena": "Reg M-D plays Discharge v2 search, with a local simulator and rotating full teams.",
     "randomBattle": "Discharge RB uses the browser Foul Play port with poke-engine WebAssembly.",
-    "ou": "Discharge OU uses the strongest bundled offline OU policy."
+    "ou": "Discharge OU uses the strongest bundled offline OU policy, with a 28-team pool.",
+    "rematchVariety": "Each game draws a fresh random salt for the OU and Random Battle bots' seeds (src/core/policy-seed.js; it was a request counter plus a page-load counter, so identical games after a reload got identical seeds). OU also mixes leads within 1 point of the best preview score; moves keep the Very Strong mix window (6). Champions already seeds its sampling from each game's random battle seed.",
+    "ouTeams": "The OU bot draws its team each game from 28 gen9ou teams: the 3 bundled teams plus 25 curated pkmn/teams gen9ou teams (catalog 2a4d2d6), each validated for gen9ou and the team coherence filter"
   },
   "expectedWorkers": {
-    "main.js": "44a92bc2a4812536296439a8ed6bcf9071f939b33627d7031c5707accb2a65a0",
-    "ai.worker.js": "12035e2999e0690dafc2e4e7106ebd4cb43680a254bf426955d32c6c48409b7a",
-    "engine.worker.js": "b9f58b830bb2e1514803737372b4c914c73ad8788b7ab5b0330d18d868a1e7c0"
+    "main.js": "7cd7d54cd3a863cca3a73bbfa3c419250f28cfad42b502eb2a28213175de1d91",
+    "ai.worker.js": "8d841404c69621fea038197dec9cf3cdd3e0245ec30171071221bc8c31e5deed",
+    "engine.worker.js": "c440c301144806e9b92e671776f1eb0fb18dfee0900e99eb24f6e4b80867ef45"
   },
   "championsWorker": {
     "file": "web/champions.worker.js",
