@@ -37,8 +37,11 @@ async function replay(item) {
 const results = [];
 for (const [index,item] of data.items.entries()) {
   if (item.verdict !== 'mine') continue;
+  // Ladder positions are real vgc.bot games with no seeded record; regrade them from the bot checkout:
+  // node build-ladder-puzzles.mjs path/to/PokemonShowdownOfflineBot --regrade <this file>
+  if (item.source === 'ladder') { results.push({index,status:'ladder-position',room:item.room,turn:item.turn,side:item.side}); continue; }
   try { results.push({index,...await replay(item)}); }
   catch (error) { results.push({index,status:'unreplayable',reason:error.message}); }
 }
-console.log(JSON.stringify({markedDisagreements:results.length,stillDisagrees:results.filter(r=>r.status==='still-disagrees').length,results},null,2));
+console.log(JSON.stringify({markedDisagreements:results.length,ladderPositions:results.filter(r=>r.status==='ladder-position').length,stillDisagrees:results.filter(r=>r.status==='still-disagrees').length,results},null,2));
 process.exit(0);

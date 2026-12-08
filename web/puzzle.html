@@ -28,14 +28,20 @@
 .puzzle-take{margin:.9em 0}
 .puzzle-take .button{margin-right:.4em}
 .puzzle-take [aria-pressed=true]{outline:2px solid currentColor;outline-offset:1px}
+.puzzle-sets{display:flex;gap:.3rem}
+.puzzle-sets [aria-current=page]{outline:2px solid currentColor;outline-offset:1px;font-weight:bold}
+.puzzle-meta{font-size:.875rem;opacity:.8}
+.puzzle-feedback ol{padding-left:1.4em}
 .puzzle-take textarea{box-sizing:border-box;margin-top:.6em;width:100%;max-width:36em}
-@media(max-width:520px){.puzzle-header img{width:101px;height:auto}.puzzle-header{gap:.45rem}}
+@media(max-width:520px){.puzzle-header img{width:101px;height:auto}.puzzle-header{gap:.45rem}.puzzle-header>strong{display:none}}
 </style>
 </head>
 <body>
 <header class="header puzzle-header">
  <a href="./#play" aria-label="Games"><img src="/pokemonshowdownbeta.png" width="146" height="44" alt="Pokémon Showdown"></a>
  <strong>What would you do?</strong>
+ <nav class="puzzle-sets" aria-label="Puzzle set"><a class="button" data-set="generated" href="./puzzle.html">Generated</a><a class="button" data-set="ladder" href="./puzzle.html?set=ladder">Ladder games</a></nav>
+ <button class="button" type="button" id="puzzle-skip" hidden>Skip</button>
  <a class="button" href="./damage.html">Damage guess</a>
 </header>
 <p id="puzzle-progress" role="status" aria-label="Local puzzle progress" hidden></p>

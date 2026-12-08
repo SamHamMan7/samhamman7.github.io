@@ -1,14 +1,22 @@
 // The official BattleRoom owns the battlefield, choices and targets. This
 // adapter substitutes a single local puzzle worker for the Showdown socket.
 import {parsePuzzleChoice} from './puzzle-choice.js';
-import {feedbackEntry, loadFeedback, loadPuzzleProgress, puzzleProgressText, recordPuzzleGrade, saveFeedback} from './puzzle-feedback.js';
+import {feedbackEntry, ladderFeedbackEntry, ladderProgressKey, loadFeedback, loadLadderDone, loadPuzzleProgress, markLadderDone,
+  nextLadderPosition, puzzleProgressText, recordPuzzleGrade, saveFeedback, searchScore} from './puzzle-feedback.js';
 
 const roomElement = document.getElementById('puzzle-room');
 const roomId = 'battle-offline-puzzle';
 const progressElement = document.getElementById('puzzle-progress');
+// Two sets: positions the worker generates from self-play (default) and real Reg M-D positions from
+// our bots' vgc.bot ladder games (?set=ladder, web/ladder-puzzles.json, graded offline).
+const ladderMode = new URLSearchParams(location.search).get('set') === 'ladder';
+for (const link of document.querySelectorAll('[data-set]')) {
+  if ((link.dataset.set === 'ladder') === ladderMode) link.setAttribute('aria-current', 'page');
+}
+const statsKey = ladderMode ? ladderProgressKey : undefined;
 let progressStorage;
 try { progressStorage = localStorage; } catch {}
-const progress = loadPuzzleProgress(progressStorage);
+const progress = loadPuzzleProgress(progressStorage, statsKey);
 
 function showProgress() {
   progressElement.textContent = puzzleProgressText(progress);
@@ -44,7 +52,7 @@ function exportFeedback() {
   setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
 
-function makeFeedbackBox(entry) {
+function makeFeedbackBox(entry, botName = 'Discharge') {
   const box = element('section','','puzzle-take');
   box.append(element('h3','Your take'));
   const note = element('textarea');
@@ -55,7 +63,7 @@ function makeFeedbackBox(entry) {
   const status = element('span');
   status.setAttribute('role','status');
   let verdict = null;
-  const labels = [['mine','My move is better'],['both','Both are fine'],['bot','Discharge is right']];
+  const labels = [['mine','My move is better'],['both','Both are fine'],['bot',`${botName} is right`]];
   const choices = labels.map(([key,label])=>{
     const choice = button(label,()=>{
       verdict = verdict === key ? null : key;
@@ -105,7 +113,7 @@ function showStatus(text, retry = false) {
 
 function send(message, id) {
   if (id !== roomId || phase !== 'choosing' || !message.startsWith('/choose ')) return;
-  const choice = parsePuzzleChoice(message, requestId, puzzle.legal);
+  const choice = parsePuzzleChoice(message, requestId, puzzle.legal.map(x => typeof x === 'string' ? x : x.command));
   if (!choice) {
     // The pinned room may generate an unavailable command as the active
     // list changes. Reset its actual choice builder after endTurn() finishes.
@@ -118,6 +126,7 @@ function send(message, id) {
     return;
   }
   phase = 'grading';
+  if (ladderMode) { queueMicrotask(() => showLadderResult(choice)); return; }
   queueMicrotask(() => showStatus('Discharge is checking your play…'));
   worker.postMessage({type: 'puzzle-answer', choice});
 }
@@ -146,7 +155,8 @@ const PuzzleRoom = BattleRoom.extend({
 });
 
 function render(position) {
-  if (position.request?.side?.id !== 'p1' || !position.request.active?.length) throw new Error('Missing puzzle player request');
+  // Generated puzzles always seat the player as p1; ladder positions keep the bot's side.
+  if (!position.request?.side?.id || (!ladderMode && position.request.side.id !== 'p1') || !position.request.active?.length) throw new Error('Missing puzzle player request');
   const host = element('div', '', 'ps-room');
   roomElement.replaceChildren(host);
   puzzle = position;
@@ -155,7 +165,7 @@ function render(position) {
   room.autoTimerActivated = true;
   room.$options.hide();
   room.updateLayout();
-  room.receive('|init|battle\n|title|What would you do?\n' + position.log.join('\n'));
+  room.receive('|init|battle\n|title|What would you do?\n' + position.log.filter(line => !/^\|(init|title)\|/.test(line)).join('\n'));
   room.receive('|request|' + JSON.stringify({...position.request, rqid: ++requestId, noCancel: true}));
 }
 
@@ -196,6 +206,73 @@ function showResult(result) {
   }
 }
 
+const LADDERS = {ots: 'open sheets', otsrandom: 'open sheets, random teams', '': 'closed sheets', random: 'closed sheets, random teams'};
+const ladderName = id => 'Reg M-D ' + (LADDERS[/regmd(.*)$/.exec(id || '')?.[1] ?? ''] ?? 'ladder');
+const scoreText = value => searchScore(value) ?? '–';
+const escapeHTML = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+function showLadderResult(choice) {
+  if (phase !== 'grading') return;
+  phase = 'result';
+  const p = puzzle, rows = p.search.rows, best = p.search.best;
+  const option = p.legal.find(x => x.command === choice), mine = rows.find(x => x.command === choice);
+  feedback = newFeedback();
+  feedback.append(element('h3', `${p.bot} played`));
+  feedback.append(element('p', p.played.label, 'broadcast-blue'));
+  feedback.append(element('p', choice === p.played.command ? `You played the same: ${option.label}.` : `You played ${option.label}.`));
+  feedback.append(element('p', `Discharge search score out of 100 · Your play ${scoreText(mine?.value)} · ${p.bot}’s play ${scoreText(p.played.value)} · Search’s pick ${scoreText(best.value)}`));
+  if (best.command !== p.played.command) feedback.append(element('p', `The search preferred ${best.label}.`));
+  if (mine) {
+    recordPuzzleGrade(progressStorage, progress, {same: choice === best.command, loss: searchScore(best.value) - searchScore(mine.value)}, statsKey);
+    showProgress();
+  }
+  feedback.append(element('p', `${p.bot} (openVGCengine) vs ${p.opponent} · ${ladderName(p.ladder)} · turn ${p.turn} · ${p.result}`, 'puzzle-meta'));
+  if (rows.length > 1) {
+    const details = element('details');
+    details.append(element('summary', `Search scores for ${rows.length} of ${p.search.legal} options`));
+    const list = element('ol');
+    for (const row of rows.slice(0, 12)) list.append(element('li', `${row.label} · ${scoreText(row.value)}/100`));
+    details.append(list);
+    feedback.append(details);
+  }
+  const entry = ladderFeedbackEntry(p, choice);
+  if (entry) feedback.append(makeFeedbackBox(entry, p.bot));
+  feedback.append(button('Next position', ask));
+  done = markLadderDone(progressStorage, p.id);
+  paint();
+  room.request = null;
+  room.side = '';
+  if (p.next?.length) {
+    room.battle.play();
+    room.add('|\n|raw|<div class="infobox">The game went on with ' + escapeHTML(p.bot) + '’s play:</div>\n' + p.next.join('\n'));
+  }
+}
+
+let ladder = null, done = [];
+async function askLadder() {
+  try {
+    if (!ladder) {
+      const response = await fetch('./ladder-puzzles.json');
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (data.schema !== 'ladder-puzzles-v1' || !data.puzzles?.length) throw new Error();
+      ladder = data;
+      done = loadLadderDone(progressStorage);
+    }
+  } catch {
+    showError('Could not load the ladder positions. Reload to try again.');
+    return;
+  }
+  render(nextLadderPosition(ladder.puzzles, done));
+  if (skipButton) skipButton.hidden = false;
+}
+const skipButton = document.getElementById('puzzle-skip');
+skipButton?.addEventListener('click', () => {
+  if (!ladderMode || phase !== 'choosing' || !puzzle) return;
+  done = markLadderDone(progressStorage, puzzle.id);
+  ask();
+});
+
 function ask() {
   phase = 'loading';
   if (room) {
@@ -205,16 +282,23 @@ function ask() {
     room.remove();
     room = null;
   }
+  if (ladderMode) {
+    if (skipButton) skipButton.hidden = true;
+    showStatus('Loading a ladder position…');
+    void askLadder().catch(error => showError(error.message));
+    return;
+  }
   showStatus('Setting up a position…');
   worker.postMessage({type: 'puzzle', seed: crypto.getRandomValues(new Uint32Array(1))[0] || 1});
 }
 
 function showError(error) {
   phase = 'error';
-  showStatus(error, !!worker);
+  showStatus(error, !!worker || ladderMode);
 }
 
-try {
+if (ladderMode) ask();
+else try {
   worker = new Worker(new URL('./champions.worker.js', import.meta.url), {type: 'module'});
   worker.onerror = () => showError('Could not load the puzzle simulator. Reload to try again.');
   worker.onmessage = ({data}) => {

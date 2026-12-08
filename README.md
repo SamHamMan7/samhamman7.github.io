@@ -38,6 +38,21 @@ marked “My move is better” with the current puzzle worker.
 node audit-puzzle-feedback.mjs path/to/puzzle-feedback.json
 ```
 
+**Ladder games** (`puzzle.html?set=ladder`) shows real Reg M-D turns from our
+openVGC bots’ vgc.bot losses and close games. It favours endgames, turns where
+the bot Protected or failed to KO, and turns where its choice and the Discharge
+search disagree. After you answer, the page shows what the bot played, the
+search scores and the real turn that followed. Ladder feedback goes into the
+same export. Each entry keeps the room, turn, side and record: run, game file,
+decision and public-log hash. Use the bot checkout to rebuild the set
+(`web/ladder-puzzles.json`) or to regrade “My move is better” entries with a
+deeper search:
+
+```powershell
+node build-ladder-puzzles.mjs C:\path\to\PokemonShowdownOfflineBot
+node build-ladder-puzzles.mjs C:\path\to\PokemonShowdownOfflineBot --regrade path/to/puzzle-feedback.json
+```
+
 Use Games → Download for offline on Wi-Fi and wait for Ready for offline.
 About 71 MB includes all three games, sprites, and the rest of the site. Browser
 storage can be cleared by the device; check readiness before a trip.
