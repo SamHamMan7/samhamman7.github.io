@@ -69,6 +69,13 @@ test('offline site exposes the three formats and the M-D worker plays the sun te
     const {puzzle} = await waitFor(m => m.type === 'puzzle');
     assert.equal(puzzle.record.format, sun.format);
     assert(puzzle.legal.length > 0);
+    worker.postMessage({type:'puzzle-answer',choice:puzzle.legal[0]});
+    const {result} = await waitFor(m => m.type === 'puzzle-result');
+    const {rows,replies} = result.step;
+    assert(replies.length > 0 && rows.length > 0);
+    assert(replies.every(reply => Number.isFinite(reply.share) && !/^move \d|^switch \d/.test(reply.label)));
+    assert(rows.every(row => row.grid.length === replies.length));
+    assert(result.lines.some(line => /^\|(?:move|switch|cant)\|p2[ab]: /.test(line)));
   } finally {
     await worker.terminate();
   }

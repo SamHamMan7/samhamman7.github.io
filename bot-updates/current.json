@@ -1,9 +1,9 @@
 {
-  "archive": "bot-updates/discharge-regmd-variety.zip",
-  "sha256": "165842dcded412fb4a47235eb04a595de1ac2a6b1a7ab4590ec1bef282993335",
+  "archive": "bot-updates/discharge-regmd-reply-analysis.zip",
+  "sha256": "cce505e6c6ccd16f39f10d14539420a5adfa4a03f105a2e51eea6baf741a4d68",
   "botUpdate": {
     "sourceCommit": "f098078",
-    "updated": "2026-12-07",
+    "updated": "2026-12-09",
     "browserAdapter": "static sprites, move animations on, silent",
     "variety": "Champions bot goes through its whole team pool in a shuffled order before repeating, remixes sets only with moves, items and abilities that published teams gave the same species, and samples wider among near-best moves",
     "gameReview": "Finished Champions games are saved in the browser (last 8); review.html replays one in the Champions worker and shows, per decision, what Discharge would have played in the player seat, its win-chance estimate and the replies it expected",
@@ -15,7 +15,8 @@
     "randomBattle": "Discharge RB uses the browser Foul Play port with poke-engine WebAssembly.",
     "ou": "Discharge OU uses the strongest bundled offline OU policy, with a 28-team pool.",
     "rematchVariety": "Each game draws a fresh random salt for the OU and Random Battle bots' seeds (src/core/policy-seed.js; it was a request counter plus a page-load counter, so identical games after a reload got identical seeds). OU also mixes leads within 1 point of the best preview score; moves keep the Very Strong mix window (6). Champions already seeds its sampling from each game's random battle seed.",
-    "ouTeams": "The OU bot draws its team each game from 28 gen9ou teams: the 3 bundled teams plus 25 curated pkmn/teams gen9ou teams (catalog 2a4d2d6), each validated for gen9ou and the team coherence filter"
+    "ouTeams": "The OU bot draws its team each game from 28 gen9ou teams: the 3 bundled teams plus 25 curated pkmn/teams gen9ou teams (catalog 2a4d2d6), each validated for gen9ou and the team coherence filter",
+    "replyAnalysis": "Postgame and puzzle disclosures show named joint replies, search weights and the public replay actions. Search and battle policy are unchanged."
   },
   "expectedWorkers": {
     "main.js": "7cd7d54cd3a863cca3a73bbfa3c419250f28cfad42b502eb2a28213175de1d91",
@@ -24,7 +25,7 @@
   },
   "championsWorker": {
     "file": "web/champions.worker.js",
-    "sha256": "53c0112e63e4b9d215f17e1792d68d4da2538795cb623119fa455aaddc157336",
-    "builtFrom": "Reg M-D browser overlay and pinned Showdown 3d2b7c4d040a68d4c7790ba594699fa02ccbf070"
+    "sha256": "96da1b97689fdf2e871a0347d203d53268dca93f3c4a880c194253273c3ca2b5",
+    "builtFrom": "Reg M-D browser overlay and pinned Showdown 3d2b7c4d040a68d4c7790ba594699fa02ccbf070 with the reply-action trace overlay"
   }
 }

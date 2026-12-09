@@ -1,7 +1,9 @@
 // Game review: a Showdown replay of a finished Champions game with, for every decision,
 // what Discharge would have played in your seat. Runs on this device.
+import {appendObservedReplies, searchAnalysis} from './search-analysis.js';
 (() => {
   const KEY = 'offline-showdown-games';
+  const REVIEW_VERSION = 2;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
   const SVG = 'http://www.w3.org/2000/svg';
@@ -80,7 +82,7 @@
     else if (s.loss >= 3) verdict = `A little worse than Discharge's choice (about ${Math.round(s.loss)} points).`;
     else if (s.loss !== undefined) { verdict = 'About as good as Discharge\'s choice.'; cls = 'good'; }
     if (verdict) box.append(el('p', 'verdict ' + cls, verdict));
-    if (s.replies?.length) box.append(el('p', 'why', 'Expected their side to play: ' + s.replies.map(r => `${r.label} (${pct(r.share)})`).join('; ') + '.'));
+    if (s.replies?.length) box.append(searchAnalysis(s));
     if (s.rows?.length && s.kind === 'move') {
       const wrap = el('div', 'tbl'), t = el('table'), hr = el('tr'); hr.append(el('th', '', 'Option'), el('th', '', 'Plays it'), el('th', '', 'Win chance')); t.append(Object.assign(el('thead'), {}).appendChild(hr).parentNode);
       const best = Math.max(...s.rows.map(r => r.chance)), tb = el('tbody');
@@ -101,6 +103,15 @@
   function render(done) {
     summary(done); chart();
     const host = $('rv-cards'); while (host.children.length < steps.length) host.append(card(steps[host.children.length]));
+    if (done) {
+      for (const [index, step] of steps.entries()) {
+        const panel = host.children[index].querySelector('.search-analysis');
+        if (!panel || panel.dataset.outcome === 'shown') continue;
+        const continuation = [...steps.slice(index + 1).flatMap(s => s.lines ?? []), ...tail];
+        appendObservedReplies(panel, continuation, 'p2', step.turn);
+        panel.dataset.outcome = 'shown';
+      }
+    }
     $('rv-think').hidden = steps.length === 0;
     if (done && !battle) setupPlayer();
   }
@@ -110,7 +121,7 @@
     const opp = 'Discharge'; $('rv-title').textContent = `You vs ${opp}`;
     $('rv-sub').replaceChildren(document.createTextNode(g.result === 'win' ? 'You won' : g.result === 'loss' ? `${opp} won` : 'Finished'), el('span', 'chip ' + (g.result === 'win' ? 'win' : 'loss'), g.result === 'win' ? 'you won' : 'bot won'));
     try { history.replaceState(null, '', '?game=' + encodeURIComponent(g.id)); } catch {}
-    if (g.review?.steps?.length) { steps = g.review.steps; tail = g.review.tail || []; $('rv-status').hidden = true; render(true); return; }
+    if (g.review?.version === REVIEW_VERSION && g.review.steps?.length) { steps = g.review.steps; tail = g.review.tail || []; $('rv-status').hidden = true; render(true); return; }
     const status = $('rv-status'), text = $('rv-status-text'), bar = $('rv-progress'); status.hidden = false; bar.value = 0; text.textContent = 'Loading Discharge…';
     const fail = m => { text.textContent = m; worker?.terminate(); worker = null; };
     worker = new Worker(new URL('./champions.worker.js', location.href), { type: 'module' });
@@ -118,7 +129,7 @@
     worker.onmessage = ({ data }) => {
       if (data.type === 'ready') { text.textContent = 'Replaying the game…'; worker.postMessage({ type: 'review', record: g.record }); }
       else if (data.type === 'review-step') { steps.push(data.step); bar.value = 100 * data.step.n / Math.max(1, data.step.of); text.textContent = `Discharge is looking at decision ${data.step.n} of ${data.step.of}…`; render(false); }
-      else if (data.type === 'review-done') { status.hidden = true; tail = data.lines || []; worker.terminate(); worker = null; g.review = { steps, tail, at: Date.now() }; save(games); render(true); }
+      else if (data.type === 'review-done') { status.hidden = true; tail = data.lines || []; worker.terminate(); worker = null; g.review = { version: REVIEW_VERSION, steps, tail, at: Date.now() }; save(games); render(true); }
       else if (data.type === 'review-error' || data.type === 'error') fail('The review stopped: ' + data.message);
     };
   }

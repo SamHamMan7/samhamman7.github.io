@@ -1,6 +1,7 @@
 // The official BattleRoom owns the battlefield, choices and targets. This
 // adapter substitutes a single local puzzle worker for the Showdown socket.
 import {parsePuzzleChoice} from './puzzle-choice.js';
+import {appendObservedReplies, searchAnalysis} from './search-analysis.js';
 import {feedbackEntry, ladderFeedbackEntry, ladderProgressKey, loadFeedback, loadLadderDone, loadPuzzleProgress, markLadderDone,
   nextLadderPosition, puzzleProgressText, recordPuzzleGrade, saveFeedback, searchScore} from './puzzle-feedback.js';
 
@@ -194,6 +195,9 @@ function showResult(result) {
   } else {
     feedback.append(element('p', step.error || 'Discharge could not grade this position.'));
   }
+  const analysis = searchAnalysis(step, {sampledReply: true});
+  appendObservedReplies(analysis, lines, 'p2', step.turn);
+  feedback.append(analysis);
   const entry = feedbackEntry(puzzle,result);
   if (entry) feedback.append(makeFeedbackBox(entry));
   feedback.append(button('Next puzzle', ask));
@@ -235,6 +239,9 @@ function showLadderResult(choice) {
     details.append(list);
     feedback.append(details);
   }
+  const analysis = searchAnalysis(p.search);
+  appendObservedReplies(analysis, p.next, p.side === 'p1' ? 'p2' : 'p1', p.turn);
+  feedback.append(analysis);
   const entry = ladderFeedbackEntry(p, choice);
   if (entry) feedback.append(makeFeedbackBox(entry, p.bot));
   feedback.append(button('Next position', ask));
