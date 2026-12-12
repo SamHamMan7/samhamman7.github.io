@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {Worker} from 'node:worker_threads';
 import vm from 'node:vm';
 
-test('offline site exposes the three formats and the M-D worker plays the sun team', {timeout: 90000}, async () => {
+test('offline M-D practice plays the sun team with open and closed sheets', {timeout: 90000}, async t => {
   const main = await readFile(new URL('../dist/main.js', import.meta.url), 'utf8');
   assert.match(main, /VGC 2026 Reg M-D/);
   assert.doesNotMatch(main, /Random Doubles Battle,f|VGC 2026 Reg M-C,e|Unrated: /);
@@ -18,6 +18,7 @@ test('offline site exposes the three formats and the M-D worker plays the sun te
     globalThis.postMessage = data => parentPort.postMessage(data);
     import(${JSON.stringify(workerURL)}).then(() => parentPort.on('message', data => onmessage({data})));
   `, {eval: true});
+  t.after(()=>worker.terminate());
   const received = [];
   let onMessage, onFailure, failure;
   worker.on('message', data => {
@@ -44,7 +45,7 @@ test('offline site exposes the three formats and the M-D worker plays the sun te
       onFailure = reject;
     });
   };
-  try {
+  {
     await waitFor(m => m.type === 'ready');
     worker.postMessage({type:'calc', seed:731, crit:false});
     assert((await waitFor(m => m.type === 'calc')).question);
@@ -57,14 +58,32 @@ test('offline site exposes the three formats and the M-D worker plays the sun te
     worker.postMessage({type:'validate', paste:sunPaste});
     const validation = await waitFor(m => m.type === 'validation');
     assert.deepEqual(validation.validation.errors, []);
-    worker.postMessage({type:'start',options:{format:sun.format,teamPaste:sunPaste,seed:[19,71,11,731]}});
-    const preview = await waitFor(m => m.type === 'request' && m.view.request.teamPreview);
-    assert.equal(preview.view.format, 'gen9championsvgc2026regmd');
-    worker.postMessage({type:'choose',side:'p1',token:preview.token,choice:'team 1234'});
-    const turn = await waitFor(m => m.type === 'request' && m.view.turn === 1);
-    worker.postMessage({type:'choose',side:'p1',token:turn.token,choice:'move 1, move 1'});
-    await waitFor(m => m.type === 'update' && m.lines.some(line => line === '|turn|2'));
-    assert(received.some(m => m.type === 'update' && m.lines.some(line => line.startsWith('|showteam|p2|'))));
+    const {enumerateChampionsActions}=await import('../.snapshot/src/ai/champions-actions.mjs');
+    for(const informationMode of ['bo3','bo1']){
+      const start=received.length;
+      let cursor=start, turns=0;
+      worker.postMessage({type:'start',options:{format:sun.format,teamPaste:sunPaste,seed:[19,71,11,731],informationMode}});
+      for(let i=0;i<=120;i++){
+        const msg=await waitFor(m=>m.type==='request'||m.type==='record',cursor);
+        cursor=received.indexOf(msg,cursor)+1;
+        if(msg.type==='record'){
+          assert.equal(msg.record.opponent,'openvgc-0.3.1-policy');
+          assert.equal(msg.record.informationMode,informationMode);
+          assert(msg.record.choices.filter(([s])=>s==='p2').length>=3);
+          break;
+        }
+        assert.ok(i<120,'did not finish battle');
+        const {view,token}=msg;
+        assert.equal(view.format,'gen9championsvgc2026regmd');
+        assert.equal(view.request.side.id,'p1');
+        turns=Math.max(turns,view.turn);
+        const choice=view.request.teamPreview?'team 1234':enumerateChampionsActions(view.request)[0].command;
+        worker.postMessage({type:'choose',side:'p1',token,choice});
+      }
+      assert.ok(turns>=2);
+      assert.equal(received.slice(start).some(m=>m.type==='update'&&m.lines.some(l=>l.startsWith('|showteam|p2|'))),
+        informationMode==='bo3');
+    }
     worker.postMessage({type:'puzzle', seed:731});
     const {puzzle} = await waitFor(m => m.type === 'puzzle');
     assert.equal(puzzle.record.format, sun.format);
@@ -76,7 +95,5 @@ test('offline site exposes the three formats and the M-D worker plays the sun te
     assert(replies.every(reply => Number.isFinite(reply.share) && !/^move \d|^switch \d/.test(reply.label)));
     assert(rows.every(row => row.grid.length === replies.length));
     assert(result.lines.some(line => /^\|(?:move|switch|cant)\|p2[ab]: /.test(line)));
-  } finally {
-    await worker.terminate();
   }
 });

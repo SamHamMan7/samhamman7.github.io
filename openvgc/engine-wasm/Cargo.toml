@@ -1,0 +1,18 @@
+[package]
+name = "vgc-engine-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "openVGCengine (HibikiDev, MIT) engine and encoder for the browser: the vgc_engine Python module's functions over wasm-bindgen"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# openvgc/build-engine-wasm.sh writes the openVGCengine checkout's path in place of OPENVGC_SRC.
+engine-core = { path = "OPENVGC_SRC/crates/engine-core" }
+engine-data = { path = "OPENVGC_SRC/crates/engine-data" }
+engine-obs = { path = "OPENVGC_SRC/crates/engine-obs" }
+wasm-bindgen = "=0.2.130"
+serde_json = "1"

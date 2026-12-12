@@ -12,6 +12,22 @@ for(const [url,e]of Object.entries(manifest.files)){
 }
 const release=JSON.parse(fs.readFileSync('bot-updates/current.json'));
 for(const [name,expected]of Object.entries(release.expectedWorkers))assert.equal(hash(file('/'+name)),expected);
+assert.equal(hash(file('/champions.worker.js')),release.championsWorker.sha256);
+const models=JSON.parse(file('/openvgc/model/manifest.json'));
+assert.equal(models.source,release.botUpdate.championsCheckpoint);
+for(const graph of Object.values(models.graphs)){
+ const sha=createHash('sha256');
+ for(const name of graph.pieces){
+  const url='/openvgc/model/'+name;
+  assert(manifest.files[url]);
+  sha.update(file(url));
+ }
+ assert.equal(sha.digest('hex'),graph.sha256);
+}
+for(const name of ['engine/vgc_engine_bg.wasm','ort/ort-wasm-simd-threaded.wasm','ort/ort-wasm-simd-threaded.mjs','ort/ort.wasm.min.mjs','practice.js']){
+ const {type}=manifest.files['/openvgc/'+name];
+ assert(type.startsWith(name.endsWith('.wasm')?'application/wasm':'text/javascript'));
+}
 const aliases=JSON.parse(file('/static-sprite-aliases.json'));
 for(const e of aliases.entries){assert(file(e.path).equals(file(e.source)));assert.equal(hash(file(e.path)),e.sha256)}
-console.log(JSON.stringify({version:manifest.version,verifiedFiles:Object.keys(manifest.files).length,packs:packs.length,bytes:manifest.totalBytes,workerFingerprints:2,staticSpriteAliases:aliases.entries.length}));
+console.log(JSON.stringify({version:manifest.version,verifiedFiles:Object.keys(manifest.files).length,packs:packs.length,bytes:manifest.totalBytes,workerFingerprints:4,neuralGraphs:Object.keys(models.graphs).length,staticSpriteAliases:aliases.entries.length}));

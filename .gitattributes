@@ -2,3 +2,6 @@
 dist/** -text
 web/champions.worker.js -text
 web/games/** -text
+web/openvgc/**/*.bin -text
+web/openvgc/**/*.wasm -text
+web/openvgc/ort/** -text

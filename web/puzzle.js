@@ -176,17 +176,17 @@ function showResult(result) {
   phase = 'result';
   feedback = newFeedback();
   if (step.bot?.label && Number.isFinite(step.bot.chance)) {
-    feedback.append(element('h3', Number.isInteger(step.turn) ? `Discharge’s turn ${step.turn} pick` : 'Discharge recommends'));
+    feedback.append(element('h3', Number.isInteger(step.turn) ? `Discharge search · Turn ${step.turn}` : 'Discharge search recommends'));
     feedback.append(element('p', step.bot.label, 'broadcast-blue'));
     if (Number.isFinite(step.yours?.chance)) {
       recordPuzzleGrade(progressStorage, progress, step);
       showProgress();
       feedback.append(element('p', `You played ${step.yours.label}.`));
-      feedback.append(element('p', `Search score out of 100 · Your play ${step.yours.chance} · Discharge’s pick ${step.bot.chance}`));
+      feedback.append(element('p', `Search score out of 100 · Your play ${step.yours.chance} · Search’s pick ${step.bot.chance}`));
     }
     if (step.rows?.length) {
       const details = element('details');
-      details.append(element('summary', 'Other options Discharge checked'));
+      details.append(element('summary', 'Other moves checked by the puzzle search'));
       const list = element('ul');
       for (const row of step.rows) list.append(element('li', `${row.label} · ${row.chance}/100 search score`));
       details.append(list);

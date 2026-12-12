@@ -1,0 +1,32 @@
+{
+  "release": "0.3.1",
+  "obs": 6,
+  "source": "e7bea4a0ab1affea2b4f6ea2fb1961fbfc1f9ec4a1a1981184e9f9b2538d8af1",
+  "graphs": {
+    "encode": {
+      "sha256": "87f642bc7d44c164a63c12a147dcf206340f568debe0e3d85195214cc3ce051d",
+      "bytes": 71167845,
+      "pieces": [
+        "encode-87f642bc7d44-0.bin",
+        "encode-87f642bc7d44-1.bin",
+        "encode-87f642bc7d44-2.bin",
+        "encode-87f642bc7d44-3.bin",
+        "encode-87f642bc7d44-4.bin"
+      ]
+    },
+    "slot1": {
+      "sha256": "92dccbeed092af707d9e34c227e461e095090291d3e5077903bf00a0ffcfc87b",
+      "bytes": 7474586,
+      "pieces": [
+        "slot1-92dccbeed092-0.bin"
+      ]
+    },
+    "bring-value": {
+      "sha256": "7dc889f51e8e9c26eb51e6657f31697fc7c31153370096b5fd4e793d0661a2c9",
+      "bytes": 16599984,
+      "pieces": [
+        "bring-value-7dc889f51e8e-0.bin"
+      ]
+    }
+  }
+}

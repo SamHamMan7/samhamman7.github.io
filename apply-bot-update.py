@@ -32,6 +32,15 @@ def extract(archive, overlay=False):
             dest.write_bytes(source.read(entry))
 
 
+def apply_practice():
+    # Keep the reviewed overlay compact. These files also go in the
+    # downloadable source, at the paths the pinned worker build reads.
+    for target in ('src/champions-browser/champions.worker.js',
+                   'src/ai/champions-team-abilities.mjs',
+                   'scripts/lib/champions-team-variety.mjs'):
+        shutil.copyfile(ROOT / 'bot-updates/practice' / Path(target).name, SNAPSHOT / target)
+
+
 def main():
     manifest_path = ROOT / 'bot-updates/current.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
@@ -45,6 +54,7 @@ def main():
     SNAPSHOT.mkdir()
     extract(OUT / 'downloads/OfflineShowdown-browser-source.zip')
     extract(archive, overlay=True)
+    apply_practice()
     modules = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else SNAPSHOT / 'node_modules'
     if len(sys.argv) == 1:
         subprocess.run(['npm.cmd' if os.name == 'nt' else 'npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=SNAPSHOT, check=True)

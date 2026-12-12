@@ -156,6 +156,8 @@ def finalize():
 
     # Deliver matching human-readable source, excluding undeployed neural weights.
     source_readme = '''Browser edition\n===============\nThis archive preserves the packaged September 2026 source release.\nChanges: static sprite preferences; silent battles; no Neural Preview menu item;\npersonal homepage; complete offline game download. Source uses AGPL-3.0.\n\nTo rebuild JS: install Node, run npm ci, then:\n  node browser-edition/build-browser.mjs . node_modules OUTPUT_DIRECTORY\nCopy the upstream prepared assets and use browser-edition/assemble.py with the\noriginal prepared bot directory to reproduce the whole static website. Prepared\nmedia is distributed in the site itself with separate artwork notices.\nThe server-backed Champions option and optional neural models are not deployed.\nFull website source and assembly script are in browser-edition/.\n'''
+    source_readme = source_readme.replace('The server-backed Champions option and optional neural models are not deployed.',
+        'Champions uses an offline openVGCengine policy. Reproduction and licence details are in browser-edition/openvgc/README.md.')
     if metadata:
         source_readme = source_readme.replace('This archive preserves the packaged September 2026 source release.',
             'The browser adapter and pinned client are preserved from the packaged release.\nBattle-worker sources were updated from bot commit ' + metadata['sourceCommit'] + '.\nSee BROWSER-BOT-UPDATE.json. No Arena token, team or learned weights are included.\nChampions VGC: src/champions-browser + scripts/lib, built with scripts/build-champions-browser.mjs\nagainst the pinned Pokemon Showdown simulator (MIT; commit in scripts/lib/champions-reconstruction.mjs of the bot repo).')
@@ -165,7 +167,12 @@ def finalize():
     with zipfile.ZipFile(source_out,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for p in sorted(SNAPSHOT.rglob('*')):
             if p.is_file() and 'node_modules' not in p.relative_to(SNAPSHOT).parts: z.write(p,p.relative_to(SNAPSHOT).as_posix())
-        for p in [ROOT / 'assemble.py', ROOT / 'apply-bot-update.py', ROOT / 'build-browser.mjs', ROOT / 'README.md', ROOT / 'verify-practice.mjs', ROOT / 'verify-offline.mjs', *(p for p in (ROOT / 'web').rglob('*') if p.is_file() and p.name != 'champions.worker.js')]:
+        # Deliver human-readable sources. The deployed, split model and compiled
+        # libraries are already in the offline packs and reproducible separately.
+        for p in [ROOT / 'assemble.py', ROOT / 'apply-bot-update.py', ROOT / 'build-browser.mjs', ROOT / 'README.md', ROOT / 'verify-practice.mjs', ROOT / 'verify-offline.mjs',
+                  *(p for p in (ROOT / 'openvgc').rglob('*') if p.is_file() and '__pycache__' not in p.parts),
+                  *(p for p in (ROOT / 'web').rglob('*') if p.is_file() and p.name != 'champions.worker.js'
+                    and p.suffix!='.wasm' and p.parent not in (ROOT / 'web/openvgc/model',ROOT / 'web/openvgc/ort'))]:
             z.write(p,'browser-edition/' + p.relative_to(ROOT).as_posix())
     if source_out.stat().st_size > 25*1024*1024:
         raise RuntimeError('Source archive exceeds the hosting asset size limit')
@@ -188,7 +195,8 @@ def finalize():
         content = p.read_bytes()
         if payload and len(payload)+len(content)>19*1024*1024: flush()
         mime = mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
-        if p.suffix=='.js': mime='text/javascript; charset=utf-8'
+        if p.suffix in ('.js','.mjs'): mime='text/javascript; charset=utf-8'
+        if p.suffix=='.wasm': mime='application/wasm'
         if p.suffix=='.html': mime='text/html; charset=utf-8'
         if p.suffix=='.css': mime='text/css; charset=utf-8'
         if p.suffix=='.json': mime='application/json'
@@ -198,7 +206,7 @@ def finalize():
     write_json(OUT / 'offline-manifest.json', {'version':version,'totalBytes':sum(p['bytes'] for p in packs),'packs':packs,'files':index})
     worker = (ROOT / 'web/sw-template.js').read_text(encoding='utf-8').replace('__VERSION__',version)
     (OUT / 'sw.js').write_text(worker,encoding='utf-8')
-    write_json(OUT / 'browser-build-info.json', {'source':'Reviewed browser update' if metadata else 'Existing packaged September 2026 source release','botUpdate':metadata,'formats':['gen9championsvgc2026regmd','gen9ou','gen9randombattle'],'version':version,'staticSprites':True,'sound':False,'neuralModels':False,'sourceArchiveBytes':source_out.stat().st_size,'offlineBytes':sum(p['bytes'] for p in packs),'offlineFiles':len(index)})
+    write_json(OUT / 'browser-build-info.json', {'source':'Reviewed browser update' if metadata else 'Existing packaged September 2026 source release','botUpdate':metadata,'formats':['gen9championsvgc2026regmd','gen9ou','gen9randombattle'],'version':version,'staticSprites':True,'sound':False,'neuralModels':(OUT / 'openvgc/model/manifest.json').is_file(),'sourceArchiveBytes':source_out.stat().st_size,'offlineBytes':sum(p['bytes'] for p in packs),'offlineFiles':len(index)})
     print(json.dumps({'version':version,'offlineMiB':round(sum(p['bytes'] for p in packs)/1048576,1),'files':len(index),'packs':len(packs),'sourceMiB':round(source_out.stat().st_size/1048576,1)}))
 
 

@@ -3,20 +3,21 @@
   "sha256": "cce505e6c6ccd16f39f10d14539420a5adfa4a03f105a2e51eea6baf741a4d68",
   "botUpdate": {
     "sourceCommit": "f098078",
-    "updated": "2026-12-09",
+    "updated": "2026-12-12",
     "browserAdapter": "static sprites, move animations on, silent",
-    "variety": "Champions bot goes through its whole team pool in a shuffled order before repeating, remixes sets only with moves, items and abilities that published teams gave the same species, and samples wider among near-best moves",
-    "gameReview": "Finished Champions games are saved in the browser (last 8); review.html replays one in the Champions worker and shows, per decision, what Discharge would have played in the player seat, its win-chance estimate and the replies it expected",
+    "variety": "Champions rotates its team pool, remixes sets and applies the preferred abilities to its own practice teams. The neural policy samples legal joint actions.",
+    "gameReview": "The browser saves the last eight finished Champions games. Game review uses a separate search to compare moves and show likely replies. It cannot recover the practice policy's original predictions.",
     "damageGame": "damage.html asks the Champions worker (calc message) for a position built from two pool teams and all 16 Showdown damage rolls of one move, for a guessing game",
     "puzzles": "Showdown controls, labelled turn and local search score. Native matchup preview and a faster Modest Dragonite on the MC501 player practice roster. Local verdicts and comments export with a seeded replay record.",
     "foulPlayPortFix": "foul-play-port-v2 from bot commit 10f9c03: opponents searched at their real HP (fainted ones out), Toxic counter, opponent's pending move after a fast U-turn, trapped status, Choice/Assault Vest/Taunt/locked-move locks, Revival Blessing targets a fainted teammate; a named error if poke-engine.wasm fails to load",
     "policy": "One fixed offline opponent in each format",
-    "championsArena": "Reg M-D plays Discharge v2 search, with a local simulator and rotating full teams.",
+    "championsArena": "Reg M-D practice uses the openVGCengine 0.3.1 neural policy and bring model locally. Puzzles and postgame analysis use a separate search.",
+    "championsCheckpoint": "e7bea4a0ab1affea2b4f6ea2fb1961fbfc1f9ec4a1a1981184e9f9b2538d8af1",
     "randomBattle": "Discharge RB uses the browser Foul Play port with poke-engine WebAssembly.",
     "ou": "Discharge OU uses the strongest bundled offline OU policy, with a 28-team pool.",
     "rematchVariety": "Each game draws a fresh random salt for the OU and Random Battle bots' seeds (src/core/policy-seed.js; it was a request counter plus a page-load counter, so identical games after a reload got identical seeds). OU also mixes leads within 1 point of the best preview score; moves keep the Very Strong mix window (6). Champions already seeds its sampling from each game's random battle seed.",
     "ouTeams": "The OU bot draws its team each game from 28 gen9ou teams: the 3 bundled teams plus 25 curated pkmn/teams gen9ou teams (catalog 2a4d2d6), each validated for gen9ou and the team coherence filter",
-    "replyAnalysis": "Postgame and puzzle disclosures show named joint replies, search weights and the public replay actions. Search and battle policy are unchanged."
+    "replyAnalysis": "Postgame and puzzle disclosures show named joint replies, search weights and the public replay actions."
   },
   "expectedWorkers": {
     "main.js": "7cd7d54cd3a863cca3a73bbfa3c419250f28cfad42b502eb2a28213175de1d91",
@@ -25,7 +26,7 @@
   },
   "championsWorker": {
     "file": "web/champions.worker.js",
-    "sha256": "96da1b97689fdf2e871a0347d203d53268dca93f3c4a880c194253273c3ca2b5",
-    "builtFrom": "Reg M-D browser overlay and pinned Showdown 3d2b7c4d040a68d4c7790ba594699fa02ccbf070 with the reply-action trace overlay"
+    "sha256": "fac0c6834af0d018b11e006f3676f7f793f3d39779f71b5d668c0c2bd86e6a7d",
+    "builtFrom": "Reg M-D overlay, bot-updates/practice and pinned Showdown 3d2b7c4d040a68d4c7790ba594699fa02ccbf070"
   }
 }

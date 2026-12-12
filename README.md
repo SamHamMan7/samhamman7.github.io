@@ -54,7 +54,7 @@ node build-ladder-puzzles.mjs C:\path\to\PokemonShowdownOfflineBot --regrade pat
 ```
 
 Use Games → Download for offline on Wi-Fi and wait for Ready for offline.
-About 71 MB includes all three games, sprites, and the rest of the site. Browser
+About 182 MiB includes the three games, the neural model, sprites, and the rest of the site. Browser
 storage can be cleared by the device; check readiness before a trip.
 Physical phone performance has not been verified.
 
@@ -74,7 +74,8 @@ weights are hosted.
 
 **December 2026 format update.** The Showdown menu offers Champions VGC
 Reg M-D, Gen 9 OU and Gen 9 Random Battle. Each format has one fixed
-opponent. Champions uses Discharge v2 search. Random Battle uses the
+opponent. Champions practice uses the [local openVGCengine neural policy](openvgc/README.md).
+Puzzles and postgame review still use a separate search for option scores. Random Battle uses the
 browser Foul Play port and its poke-engine WebAssembly build. OU uses
 the bundled offline OU policy. Ratings are local practice ratings.
 
@@ -90,7 +91,7 @@ fresh seeds and checks that the choices differ.
 
 The Champions worker bundles the released M-D Showdown simulator. The
 website verifies the prebuilt worker's SHA-256 in
-`bot-updates/current.json`. Its source is in the overlay archive and
+`bot-updates/current.json`. Its source is in `bot-updates/practice` and the
 source download. The same worker runs damage practice and new puzzles.
 
 To update the workers again, use a fresh checkout and an existing committed bot:

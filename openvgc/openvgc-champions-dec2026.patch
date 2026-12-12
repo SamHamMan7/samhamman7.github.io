@@ -1,0 +1,364 @@
+diff --git a/crates/engine-core/src/abilities.rs b/crates/engine-core/src/abilities.rs
+index 4710a98..8f301d6 100644
+--- a/crates/engine-core/src/abilities.rs
++++ b/crates/engine-core/src/abilities.rs
+@@ -151,6 +151,8 @@ pub fn on_switch_in(battle: &mut Battle, actor: Actor) {
+             }
+         }
+ 
++        ability_ids::SPECIALORDER => boost_here(battle, actor, [0, 0, 1, 0, 0, 0, 0]),
++
+         ability_ids::WINDRIDER if battle.sides[actor.side as usize].side_conditions.tailwind_turns > 0 => {
+             boost_here(battle, actor, [1, 0, 0, 0, 0, 0, 0]);
+         }
+diff --git a/crates/engine-core/src/rules.rs b/crates/engine-core/src/rules.rs
+index a0b828d..e8c747d 100644
+--- a/crates/engine-core/src/rules.rs
++++ b/crates/engine-core/src/rules.rs
+@@ -245,6 +245,11 @@ pub struct AbilityRules {
+ 
+ 
+     pub unseen_fist_strips_protect_flag: bool,
++
++
++    // Showdown 7aa073f Champions: permanent Flash Fire boost, Toxic Boost x2, Order Up needs its Tatsugiri, commanding
++    // Tatsugiri never a target (moves at it retarget, spread moves skip it).
++    pub champions_dec_2026: bool,
+ }
+ 
+ 
+@@ -654,6 +659,7 @@ impl Rules {
+             stalwart_bypasses_substitute: true,
+             modify_move_handlers_counted: true,
+             unseen_fist_strips_protect_flag: false,
++            champions_dec_2026: true,
+         },
+         items: ItemRules { gem_modifier: (5325, 4096), confusion_berry_pinch: (1, 4), confusion_berry_heal: (1, 3), life_orb_modern: true, eject_button_cancels_user_switch: false, jaboca_needs_standing_attacker: true, griseous_orb_locked: false },
+         move_effects: MoveEffectRules {
+@@ -795,6 +801,7 @@ impl Rules {
+             stalwart_bypasses_substitute: false,
+             modify_move_handlers_counted: false,
+             unseen_fist_strips_protect_flag: true,
++            champions_dec_2026: false,
+         },
+         items: ItemRules { gem_modifier: (6144, 4096), confusion_berry_pinch: (1, 2), confusion_berry_heal: (1, 8), life_orb_modern: false, eject_button_cancels_user_switch: true, jaboca_needs_standing_attacker: false, griseous_orb_locked: true },
+         move_effects: MoveEffectRules {
+@@ -943,6 +950,7 @@ impl Rules {
+             stalwart_bypasses_substitute: false,
+             modify_move_handlers_counted: false,
+             unseen_fist_strips_protect_flag: true,
++            champions_dec_2026: false,
+         },
+         items: ItemRules { gem_modifier: (5325, 4096), confusion_berry_pinch: (1, 2), confusion_berry_heal: (1, 8), life_orb_modern: false, eject_button_cancels_user_switch: true, jaboca_needs_standing_attacker: false, griseous_orb_locked: true },
+         move_effects: MoveEffectRules {
+@@ -1090,6 +1098,7 @@ impl Rules {
+             stalwart_bypasses_substitute: false,
+             modify_move_handlers_counted: false,
+             unseen_fist_strips_protect_flag: true,
++            champions_dec_2026: false,
+         },
+         items: ItemRules { gem_modifier: (5325, 4096), confusion_berry_pinch: (1, 4), confusion_berry_heal: (1, 2), life_orb_modern: true, eject_button_cancels_user_switch: true, jaboca_needs_standing_attacker: true, griseous_orb_locked: true },
+         move_effects: MoveEffectRules {
+@@ -1246,6 +1255,7 @@ impl Rules {
+             stalwart_bypasses_substitute: false,
+             modify_move_handlers_counted: false,
+             unseen_fist_strips_protect_flag: true,
++            champions_dec_2026: false,
+         },
+         items: ItemRules { gem_modifier: (5325, 4096), confusion_berry_pinch: (1, 4), confusion_berry_heal: (1, 3), life_orb_modern: true, eject_button_cancels_user_switch: true, jaboca_needs_standing_attacker: true, griseous_orb_locked: true },
+         move_effects: MoveEffectRules {
+@@ -1400,6 +1410,7 @@ impl Rules {
+             stalwart_bypasses_substitute: false,
+             modify_move_handlers_counted: false,
+             unseen_fist_strips_protect_flag: true,
++            champions_dec_2026: false,
+         },
+ 
+         items: ItemRules { gem_modifier: (5325, 4096), confusion_berry_pinch: (1, 4), confusion_berry_heal: (1, 3), life_orb_modern: true, eject_button_cancels_user_switch: true, jaboca_needs_standing_attacker: true, griseous_orb_locked: false },
+@@ -1473,7 +1484,7 @@ impl Rules {
+     pub const CHAMPIONS_MB: Rules = Rules {
+         pp_formula: PpFormula::ChampionsRegMB,
+         moves: &MOVES_CHAMPIONS_MB,
+-        abilities: AbilityRules { flash_fire_stays_on_megas: false, stalwart_bypasses_substitute: false, ..Rules::CHAMPIONS_MC.abilities },
++        abilities: AbilityRules { flash_fire_stays_on_megas: false, stalwart_bypasses_substitute: false, champions_dec_2026: false, ..Rules::CHAMPIONS_MC.abilities },
+         ..Rules::CHAMPIONS_MC
+     };
+ 
+diff --git a/crates/engine-core/src/turn.rs b/crates/engine-core/src/turn.rs
+index 4d04b7e..4ffe94c 100644
+--- a/crates/engine-core/src/turn.rs
++++ b/crates/engine-core/src/turn.rs
+@@ -3623,7 +3623,7 @@ fn set_ability(m: &mut Mon, ability: engine_data::abilities_table::AbilityId, ru
+ 
+ 
+ 
+-    if m.ability == engine_data::abilities_table::ability_ids::FLASHFIRE && !(rules.abilities.flash_fire_stays_on_megas && m.mega.active) {
++    if m.ability == engine_data::abilities_table::ability_ids::FLASHFIRE && !rules.abilities.champions_dec_2026 && !(rules.abilities.flash_fire_stays_on_megas && m.mega.active) {
+         m.volatiles.clear(volatile_flags::FLASHFIRE);
+     }
+ 
+@@ -3951,7 +3951,9 @@ fn resolve_targets(battle: &Battle, actor: Actor, move_data: &MoveData, move_id:
+     if move_id == moves_table::move_ids::DRAGONDARTS && !follow_me_redirects(battle, actor, move_id) {
+         if let [Some(first), None, None] = targets {
+             let partner = Actor { side: first.side, slot: 1 - first.slot };
+-            if partner != actor && !mon_at(battle, partner).is_fainted() {
++            if partner != actor && !mon_at(battle, partner).is_fainted()
++                && !(battle.rules().abilities.champions_dec_2026 && mon_at(battle, partner).flags.has(mon_flags::COMMANDING))
++            {
+                 return [Some(first), Some(partner), None];
+             }
+         }
+@@ -3978,7 +3980,8 @@ fn follow_me_redirects(battle: &Battle, actor: Actor, move_id: u16) -> bool {
+ }
+ 
+ fn resolve_targets_base(battle: &Battle, actor: Actor, move_data: &MoveData, move_id: u16, chosen: u8) -> [Option<Actor>; 3] {
+-    let is_alive = |a: Actor| !mon_at(battle, a).is_fainted();
++    let commanding_untargetable = battle.rules().abilities.champions_dec_2026;
++    let is_alive = |a: Actor| !mon_at(battle, a).is_fainted() && !(commanding_untargetable && a != actor && mon_at(battle, a).flags.has(mon_flags::COMMANDING));
+     let foe = |slot: u8| Actor { side: actor.other_side(), slot };
+ 
+ 
+@@ -7395,7 +7398,8 @@ fn resolve_hit_after_checks(
+         if let Some((n, d)) = flash_fire_attack_modifier(
+             attacker.volatiles.has(volatile_flags::FLASHFIRE)
+                 && (attacker.ability == engine_data::abilities_table::ability_ids::FLASHFIRE
+-                    || (battle.rules().abilities.flash_fire_stays_on_megas && attacker.mega.active)),
++                    || (battle.rules().abilities.flash_fire_stays_on_megas && attacker.mega.active)
++                    || battle.rules().abilities.champions_dec_2026),
+             move_type,
+         ) {
+             attack = damage::modify(attack as i64, n, d) as u32;
+@@ -7607,11 +7611,11 @@ fn resolve_hit_after_checks(
+ 
+ 
+                 .or(match attacker.ability {
+-                    engine_data::abilities_table::ability_ids::FLAREBOOST => attacker.status == Status::Burn && move_data.category == Category::Special,
+-                    engine_data::abilities_table::ability_ids::TOXICBOOST => matches!(attacker.status, Status::Poison | Status::Toxic) && move_data.category == Category::Physical,
+-                    _ => false,
+-                }
+-                .then_some((3, 2))),
++                    engine_data::abilities_table::ability_ids::FLAREBOOST => (attacker.status == Status::Burn && move_data.category == Category::Special).then_some((3, 2)),
++                    engine_data::abilities_table::ability_ids::TOXICBOOST => (matches!(attacker.status, Status::Poison | Status::Toxic) && move_data.category == Category::Physical)
++                        .then_some(if rules.abilities.champions_dec_2026 { (2, 1) } else { (3, 2) }),
++                    _ => None,
++                }),
+             aura_power_modifier(battle, actor, target, move_type, move_data.category),
+ 
+ 
+@@ -13331,7 +13335,13 @@ fn bide_release(battle: &mut Battle, actor: Actor, source: u8, remaining: &[(Act
+ 
+ 
+ pub(crate) fn random_living_foe(battle: &Battle, actor: Actor, rng: &mut Rng) -> Option<u8> {
+-    let foes: StackVec<u8, 16> = (0..2u8).filter(|&s| !mon_at(battle, Actor { side: actor.other_side(), slot: s }).is_fainted()).collect();
++    let skip_commanding = battle.rules().abilities.champions_dec_2026;
++    let foes: StackVec<u8, 16> = (0..2u8)
++        .filter(|&s| {
++            let m = mon_at(battle, Actor { side: actor.other_side(), slot: s });
++            !m.is_fainted() && !(skip_commanding && m.flags.has(mon_flags::COMMANDING))
++        })
++        .collect();
+     if foes.is_empty() {
+         return None;
+     }
+@@ -15947,7 +15957,11 @@ fn use_move_inner_body(
+ 
+ 
+ 
+-        if move_id == moves_table::move_ids::ORDERUP && mon_at(battle, actor).flags.has(mon_flags::COMMANDED) && foes_left_for_boost(battle, actor) {
++        let commander_present = {
++            let p = mon_at(battle, Actor { side: actor.side, slot: 1 - actor.slot });
++            !battle.rules().abilities.champions_dec_2026 || (!p.is_fainted() && p.flags.has(mon_flags::COMMANDING))
++        };
++        if move_id == moves_table::move_ids::ORDERUP && mon_at(battle, actor).flags.has(mon_flags::COMMANDED) && commander_present && foes_left_for_boost(battle, actor) {
+             let f = mon_at(battle, actor).flags;
+             let stat = if f.has(mon_flags::COMMANDED_DROOPY) { Stat::Def } else if f.has(mon_flags::COMMANDED_STRETCHY) { Stat::Spe } else { Stat::Atk };
+             let mut deltas = [0i8; 7];
+diff --git a/crates/engine-data/src/abilities_table.rs b/crates/engine-data/src/abilities_table.rs
+index 412276c..70b9489 100644
+--- a/crates/engine-data/src/abilities_table.rs
++++ b/crates/engine-data/src/abilities_table.rs
+@@ -6,7 +6,7 @@
+ 
+ pub type AbilityId = u16;
+ 
+-pub const ABILITY_COUNT: usize = 318;
++pub const ABILITY_COUNT: usize = 319;
+ 
+ 
+ pub mod ability_ids {
+@@ -329,6 +329,7 @@ pub mod ability_ids {
+     pub const WONDERGUARD: AbilityId = 316;
+     pub const WONDERSKIN: AbilityId = 317;
+     pub const ZENMODE: AbilityId = 318;
++    pub const SPECIALORDER: AbilityId = 319;
+ }
+ 
+ pub const ABILITY_NAMES: [&str; ABILITY_COUNT] = [
+@@ -650,6 +651,7 @@ pub const ABILITY_NAMES: [&str; ABILITY_COUNT] = [
+     "Wonder Guard",
+     "Wonder Skin",
+     "Zen Mode",
++    "Special Order",
+ ];
+ 
+ pub fn name(id: AbilityId) -> &'static str {
+@@ -988,6 +990,7 @@ pub const ABILITY_FLAGS: [u8; ABILITY_COUNT] = [
+     0b00111101,
+     0b00000001,
+     0b01111110,
++    0b00000000,
+ ];
+ 
+ 
+diff --git a/crates/engine-data/src/items_table.rs b/crates/engine-data/src/items_table.rs
+index 686a68d..0d90b9e 100644
+--- a/crates/engine-data/src/items_table.rs
++++ b/crates/engine-data/src/items_table.rs
+@@ -3536,6 +3536,7 @@ pub const MEGA_STONES: &[(ItemId, SpeciesId, SpeciesId)] = &[
+     (item_ids::GOLISOPITE, 146, 147),
+     (item_ids::GOLURKITE, 148, 149),
+     (item_ids::GRENINJITE, 157, 158),
++    (item_ids::GRENINJITE, 740, 158),
+     (item_ids::GYARADOSITE, 160, 161),
+     (item_ids::HAWLUCHANITE, 163, 164),
+     (item_ids::HERACRONITE, 166, 167),
+diff --git a/crates/engine-data/src/species_table.rs b/crates/engine-data/src/species_table.rs
+index 9babb7a..ddffec9 100644
+--- a/crates/engine-data/src/species_table.rs
++++ b/crates/engine-data/src/species_table.rs
+@@ -18325,7 +18325,7 @@ pub const SPECIES: [SpeciesData; SPECIES_COUNT] = [
+         name: "Heatran-Mega",
+         types: [Some(Type::Fire), Some(Type::Steel)],
+         base_stats: [91, 120, 106, 175, 141, 67],
+-        abilities: [50, 0, 49, 0],
++        abilities: [310, 0, 0, 0],
+         is_mega: true,
+         weight_hg: 5700,
+         nfe: false,
+@@ -18337,7 +18337,7 @@ pub const SPECIES: [SpeciesData; SPECIES_COUNT] = [
+         name: "Tatsugiri-Curly-Mega",
+         types: [Some(Type::Dragon), Some(Type::Water)],
+         base_stats: [68, 65, 90, 135, 125, 92],
+-        abilities: [238, 0, 293, 0],
++        abilities: [319, 0, 0, 0],
+         is_mega: true,
+         weight_hg: 240,
+         nfe: false,
+@@ -18349,7 +18349,7 @@ pub const SPECIES: [SpeciesData; SPECIES_COUNT] = [
+         name: "Tatsugiri-Droopy-Mega",
+         types: [Some(Type::Dragon), Some(Type::Water)],
+         base_stats: [68, 65, 90, 135, 125, 92],
+-        abilities: [238, 0, 293, 0],
++        abilities: [319, 0, 0, 0],
+         is_mega: true,
+         weight_hg: 240,
+         nfe: false,
+@@ -18361,7 +18361,7 @@ pub const SPECIES: [SpeciesData; SPECIES_COUNT] = [
+         name: "Tatsugiri-Stretchy-Mega",
+         types: [Some(Type::Dragon), Some(Type::Water)],
+         base_stats: [68, 65, 90, 135, 125, 92],
+-        abilities: [238, 0, 293, 0],
++        abilities: [319, 0, 0, 0],
+         is_mega: true,
+         weight_hg: 240,
+         nfe: false,
+diff --git a/crates/engine-obs/src/lib.rs b/crates/engine-obs/src/lib.rs
+index 285b918..863bfb8 100644
+--- a/crates/engine-obs/src/lib.rs
++++ b/crates/engine-obs/src/lib.rs
+@@ -62,7 +62,13 @@ pub const MON_FEATURES: usize = mon_feature::COUNT;
+ 
+ pub const SPECIES_VOCAB: usize = engine_data::species_table::SPECIES_COUNT + 1;
+ pub const ITEM_VOCAB: usize = engine_data::items_table::ITEM_COUNT + 1;
+-pub const ABILITY_VOCAB: usize = engine_data::abilities_table::ABILITY_COUNT + 1;
++// The shipped networks' ability vocabulary (318 abilities + none). Abilities added since (Special Order) are shown as the
++// one the networks know for that Pokemon (obs_ability).
++pub const ABILITY_VOCAB: usize = 319;
++
++pub fn obs_ability(a: u16) -> i32 {
++    if a == engine_data::abilities_table::ability_ids::SPECIALORDER { engine_data::abilities_table::ability_ids::COMMANDER as i32 } else { a as i32 }
++}
+ pub const MOVE_VOCAB: usize = engine_data::moves_table::MOVE_COUNT + 1;
+ pub const TYPE_VOCAB: usize = engine_data::type_chart::TYPE_COUNT + 1;
+ 
+@@ -469,7 +475,7 @@ fn encode_mon(battle: &Battle, ctx: &ObsContext, me: u8, side: u8, r: usize, ids
+         ids[mon_id::SPECIES] = species as i32;
+         if sheet_known {
+             ids[mon_id::ITEM] = sheet.item as i32;
+-            ids[mon_id::ABILITY] = sheet.ability as i32;
++            ids[mon_id::ABILITY] = obs_ability(sheet.ability);
+             for k in 0..4 {
+                 ids[mon_id::MOVES + k] = sheet.moves[k] as i32;
+             }
+@@ -512,7 +518,7 @@ fn encode_mon(battle: &Battle, ctx: &ObsContext, me: u8, side: u8, r: usize, ids
+ 
+ 
+         if !transformed || open {
+-            ids[mon_id::ABILITY] = mon.ability as i32;
++            ids[mon_id::ABILITY] = obs_ability(mon.ability);
+         }
+     }
+     for k in 0..4 {
+diff --git a/crates/engine-py/src/lib.rs b/crates/engine-py/src/lib.rs
+index 07d8ed8..d2a3ec2 100644
+--- a/crates/engine-py/src/lib.rs
++++ b/crates/engine-py/src/lib.rs
+@@ -248,7 +248,7 @@ impl BattlePool {
+             row[engine_obs::mon_id::SPECIES] = m.species as i32;
+             if known {
+                 row[engine_obs::mon_id::ITEM] = m.item as i32;
+-                row[engine_obs::mon_id::ABILITY] = m.ability as i32;
++                row[engine_obs::mon_id::ABILITY] = engine_obs::obs_ability(m.ability);
+                 for k in 0..4 {
+                     row[engine_obs::mon_id::MOVES + k] = m.moves[k] as i32;
+                 }
+diff --git a/tools/showdown-oracle/lib/rng-trace.js b/tools/showdown-oracle/lib/rng-trace.js
+index a8ea53b..871607d 100644
+--- a/tools/showdown-oracle/lib/rng-trace.js
++++ b/tools/showdown-oracle/lib/rng-trace.js
+@@ -207,7 +207,7 @@ function startTrace() {
+ 			calledMoveTarget = saved;
+ 		}
+ 	};
+-	Battle.prototype.getRandomTarget = function (...args) {
++	const traceRandomTarget = real => function (...args) {
+ 		const saved = bookkeepingDepth;
+ 		const curse = this.activeMove && this.activeMove.id === 'curse' && args[0] && args[0].hasType('Ghost');
+ 
+@@ -220,11 +220,12 @@ function startTrace() {
+ 		selfLocRetarget = false;
+ 		calledMoveTarget = false;
+ 		try {
+-			return realGetRandomTarget.apply(this, args);
++			return real.apply(this, args);
+ 		} finally {
+ 			bookkeepingDepth = saved;
+ 		}
+ 	};
++	Battle.prototype.getRandomTarget = traceRandomTarget(realGetRandomTarget);
+ 
+ 
+ 
+@@ -413,6 +414,7 @@ function startTrace() {
+ 	};
+ 
+ 	return {
++		traceRandomTarget,
+ 		trace,
+ 		stop: () => {
+ 			PRNG.prototype.random = realRandom;
+diff --git a/tools/showdown-oracle/scripted.js b/tools/showdown-oracle/scripted.js
+index 76cb53b..c484208 100644
+--- a/tools/showdown-oracle/scripted.js
++++ b/tools/showdown-oracle/scripted.js
+@@ -109,7 +109,9 @@ function runScenario(scenarioPath, probeLegal, withLog) {
+ 
+ 
+ 
+-	const { trace, stop } = startTrace();
++	const { traceRandomTarget, trace, stop } = startTrace();
++	// A mod's own getRandomTarget (Champions, Showdown >= fa76963) lives on the battle, not on Battle.prototype.
++	if (Object.prototype.hasOwnProperty.call(battle, 'getRandomTarget')) battle.getRandomTarget = traceRandomTarget(battle.getRandomTarget);
+ 	try {
+ 
+ 		choose('p1', 'team 1234');
