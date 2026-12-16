@@ -89,10 +89,25 @@ near-equal leads. Champions seeds its sampling from each game's random
 battle seed. `tests/bot-variety.test.mjs` replays the same matchup with
 fresh seeds and checks that the choices differ.
 
-The Champions worker bundles the released M-D Showdown simulator. The
+The Champions worker bundles the Showdown simulator at `71f3f31`
+(smogon/pokemon-showdown, 16 Dec 2026). The
 website verifies the prebuilt worker's SHA-256 in
 `bot-updates/current.json`. Its source is in `bot-updates/practice` and the
 source download. The same worker runs damage practice and new puzzles.
+
+**Reg M-D legality (16 Dec 2026).** Champions v1.3.0 made 32 species and
+formes legal in Reg M-D, among them Tatsugiri and its Megas, Dondozo,
+Heatran and Heatran-Mega, Latias, Latios and the Regis. It also made
+12 items legal, such as Choice Band, Choice Specs, Assault Vest and
+Weakness Policy, and 10 moves, such as Order Up and Magma Storm. The
+simulator already accepted them, but the teambuilder data
+(`dist/data/*.js`) was the September 2026 snapshot and marked them Past
+or Illegal. Seven data files were rebuilt with the pinned client's own
+`build-tools/build-indexes` (client `1e3b209`) against Showdown
+`71f3f31`. `typechart.js` and the mini dexes are unchanged. Sprites
+were added for Heatran-Mega and the three Tatsugiri Megas.
+`bot-updates/client-data.json` records the sources and SHA-256 hashes, and
+`verify-offline.mjs` checks them.
 
 To update the workers again, use a fresh checkout and an existing committed bot:
 

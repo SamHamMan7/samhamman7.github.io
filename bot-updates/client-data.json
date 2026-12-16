@@ -1,0 +1,118 @@
+{
+  "schema": "showdown-client-data-v1",
+  "updated": "2026-12-16",
+  "reason": "Champions v1.3.0 (Reg M-D) made 32 species/formes, 12 items and 10 moves legal. The September 2026 client data snapshot still listed them as Past or Illegal, so the Reg M-D teambuilder hid or flagged them.",
+  "build": "build-tools/build-indexes of the pinned client, run against the server checkout below (output in play.pokemonshowdown.com/data/). The translations step at the end of build-indexes is not used.",
+  "client": {
+    "repository": "https://github.com/smogon/pokemon-showdown-client",
+    "commit": "1e3b209011340e7c149a2e94769183eb4351b2e9"
+  },
+  "server": {
+    "repository": "https://github.com/smogon/pokemon-showdown",
+    "commit": "71f3f3178ae50583272f9686a29c6c3a877f3e6f"
+  },
+  "articles": {
+    "repository": "https://github.com/Zarel/Pokemon-Showdown-Dex",
+    "commit": "d80540eafa1f2677000597f23dfc54e666ec3aa5",
+    "use": "articles/*.md titles for search-index.js"
+  },
+  "files": {
+    "/data/pokedex.js": "70375cd77c78263ee27e8b9d38bdf2c53fb8bd94a1094d1d7c8aa3ca3afd262b",
+    "/data/moves.js": "bfe07c85a961b7ac6ed074651c4086d78d4b1debb587c9e32d82208bb769afe5",
+    "/data/items.js": "a41d4b3bd01dd1225daa9f94b5e84ad9725971ce1796e448f2c36db7f4bd46e9",
+    "/data/abilities.js": "41aec709fad4dc44eec890c0fdb77f884647d0114df692067fbce40cb922be3d",
+    "/data/aliases.js": "bf177cd944e2d4ebd800841c12fba479175d029f46cfa9c40f7b45a9415f3c18",
+    "/data/search-index.js": "fee5a412886a6f2a6b64d80aa9663898be65a9a1597830bd47f8df263bfc80b0",
+    "/data/teambuilder-tables.js": "b2d1017cd1a473a47d2caaa0fd354ce4f9f742c2eff22f5ea2686a3fafbca4b6"
+  },
+  "unchanged": {
+    "/data/typechart.js": "kept: the newer build drops the Ghost trapped entry that the pinned client still reads",
+    "/data/pokedex-mini.js": "kept",
+    "/data/pokedex-mini-bw.js": "kept",
+    "/data/graphics.js": "kept",
+    "/data/text/": "kept"
+  },
+  "sprites": [
+    {
+      "path": "/sprites/gen5/heatran-mega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5/heatran-mega.png",
+      "sha256": "885f75af07422b78859bdbfe89a3bc7231f9c00496b385f3f1ef6bca90a7932f"
+    },
+    {
+      "path": "/sprites/gen5-back/heatran-mega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-back/heatran-mega.png",
+      "sha256": "a9db3bc964d3ae65f4f987394db550315854157bbda390345609f0d2e780008d"
+    },
+    {
+      "path": "/sprites/gen5-shiny/heatran-mega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/heatran-mega.png",
+      "sha256": "d05b710abe555de841ab3a2598db6fff419ba48e424cb1b081392a18af5e3c1e"
+    },
+    {
+      "path": "/sprites/gen5-back-shiny/heatran-mega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/heatran-mega.png",
+      "sha256": "3f590eb75f9d5fba3429ec024201a15931c367debd69a3797e8f13c065d942e5"
+    },
+    {
+      "path": "/sprites/gen5/tatsugiri-curlymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5/tatsugiri-curlymega.png",
+      "sha256": "657e49fc3bb7234f28b7ad9c666681eb4e9bb91c45935482c4aaaa8734cb61a5"
+    },
+    {
+      "path": "/sprites/gen5-back/tatsugiri-curlymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-back/tatsugiri-curlymega.png",
+      "sha256": "5bd8b7a84c290ec7f315d89ce0459674d68e52734dbc9855cecb57a2eb2cf33e"
+    },
+    {
+      "path": "/sprites/gen5-shiny/tatsugiri-curlymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/tatsugiri-curlymega.png",
+      "sha256": "8fffbbd5951f537143384b4d26c99c9bc89422852e86ea71464e4f12dcf78d96"
+    },
+    {
+      "path": "/sprites/gen5-back-shiny/tatsugiri-curlymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/tatsugiri-curlymega.png",
+      "sha256": "6ad907da061e5050f348066f035ebcc9dcd185fa33319acf528c5a4b0638374a"
+    },
+    {
+      "path": "/sprites/gen5/tatsugiri-droopymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5/tatsugiri-droopymega.png",
+      "sha256": "547714a750a9277bfe042242eec03d01357acada658af8240929340de0d61206"
+    },
+    {
+      "path": "/sprites/gen5-back/tatsugiri-droopymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-back/tatsugiri-droopymega.png",
+      "sha256": "f788c7df856e7d861c4ea8215d2228efd793951e200016274864798e4b98f984"
+    },
+    {
+      "path": "/sprites/gen5-shiny/tatsugiri-droopymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/tatsugiri-droopymega.png",
+      "sha256": "9159006cb2a1f135bf699902329b9cc292caac7d4bc6b734522683f891faaaa7"
+    },
+    {
+      "path": "/sprites/gen5-back-shiny/tatsugiri-droopymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/tatsugiri-droopymega.png",
+      "sha256": "a2bfc71d972bb09bc4b6ff31440754381d54bca4a5a764ea9745ec2e6108718a"
+    },
+    {
+      "path": "/sprites/gen5/tatsugiri-stretchymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5/tatsugiri-stretchymega.png",
+      "sha256": "d94f101089ba24632b7e87e1aa19dce528cb8b5b63438739b0f4a394bf221bd8"
+    },
+    {
+      "path": "/sprites/gen5-back/tatsugiri-stretchymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-back/tatsugiri-stretchymega.png",
+      "sha256": "2184f189e3802ff15f0d3af0e033a50d0147c29f263af1b916848255dd868e19"
+    },
+    {
+      "path": "/sprites/gen5-shiny/tatsugiri-stretchymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/tatsugiri-stretchymega.png",
+      "sha256": "4821b10d83dad5364f55066e25020d6038753bd1d49b7548b4b12a360df9785a"
+    },
+    {
+      "path": "/sprites/gen5-back-shiny/tatsugiri-stretchymega.png",
+      "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/tatsugiri-stretchymega.png",
+      "sha256": "fe5919d019389f3c10ba816918277efabda736e5d4313a1dccb14f559b8dab3c"
+    }
+  ],
+  "spritesNote": "The pinned client draws Greninja-Bond with the bundled greninja.png, so no separate sprite is needed."
+}
