@@ -1,0 +1,24 @@
+name: VGC branch verification
+on:
+  push:
+    branches: [dot/vgc-required-switch-fix]
+permissions:
+  contents: read
+concurrency:
+  group: vgc-branch-verification
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Rebuild the bot and verify existing worker fingerprints
+        run: python3 apply-bot-update.py
+      - name: Verify offline packages
+        run: node verify-offline.mjs
+      - name: Run repository regression tests
+        run: node --test tests/*.test.mjs
