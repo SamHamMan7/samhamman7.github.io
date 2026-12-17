@@ -1,6 +1,8 @@
 // Applies a reviewed, scope-limited fix to the Discharge VGC rollout source.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
+import { dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const before = "if(pr?.ensureOwn?.length){const need=pr.ensureOwn.filter(j=>!rows.some(r=>r.command===j.command));const keep=rows.slice(0,Math.max(0,o.ownCandidates-need.length));rows=[...keep,...need].slice(0,Math.max(o.ownCandidates,need.length));}";
 const after = "if(pr?.ensureOwn?.length){\n  const cap=o.ownCandidates;\n  const required=[...new Map(pr.ensureOwn.map(j=>[j.command,j])).values()].slice(0,cap);\n  const requiredIds=new Set(required.map(j=>j.command));\n  const present=new Set(rows.map(j=>j.command));\n  const missing=required.filter(j=>!present.has(j.command));\n  let spare=cap-required.length;\n  rows=rows.filter(j=>{\n    if(requiredIds.has(j.command))return true;\n    if(spare===0)return false;\n    spare--;\n    return true;\n  }).concat(missing);\n}";
@@ -16,10 +18,41 @@ export function patchRollout(source) {
   return source.replace(before, replacement);
 }
 
+function verifyRealSwitchChoices(enumerate, run) {
+  const attack = {id:'tackle', move:'Tackle', target:'adjacentFoe', pp:10};
+  const protect = {id:'protect', move:'Protect', target:'self', pp:10};
+  const active = () => ({moves:[attack, protect]});
+  const mon = (name, active, condition='100/100') => ({ident:'p1: '+name, active, condition});
+  const request = { active:[active(),active()], side:{pokemon:[
+    mon('Lead A',true),mon('Lead B',true),mon('Bench A',false),
+    mon('Fainted',false,'0 fnt'),mon('Bench B',false)
+  ]}};
+  const legal = enumerate(request);
+  const get = command => {
+    const joint = legal.find(row => row.command === command);
+    assert.ok(joint, 'expected legal joint: '+command);
+    return joint;
+  };
+  const ranked = ['move 1 1, move 1 1','move 1 2, move 1 1',
+    'move 2, move 1 1','switch 3, move 1 1'].map(get);
+  const required = [get('switch 3, move 1 1'),get('move 1 2, switch 5')];
+  const result = run(ranked,{ensureOwn:required},{ownCandidates:4});
+  assert.deepEqual(result.map(j=>j.command),[
+    'move 1 1, move 1 1','move 1 2, move 1 1','switch 3, move 1 1','move 1 2, switch 5'
+  ]);
+  assert.ok(result.every(j=>legal.includes(j)));
+  assert.ok(!legal.some(j=>j.actions.some(a=>a.type==='switch'&&a.choice===4)));
+}
+
 if (process.argv[2] === '--apply' && process.argv.length === 4) {
   const path = process.argv[3];
   const original = readFileSync(path, 'utf8');
   const patched = patchRollout(original);
+  const actions = resolve(dirname(path), '../../src/ai/champions-actions.mjs');
+  const {enumerateChampionsActions} = await import(pathToFileURL(actions).href);
+  const run = new Function('rows','pr','o',patchRollout(before)+'; return rows;');
+  verifyRealSwitchChoices(enumerateChampionsActions, run);
+  console.log('Verified required switch choices against the extracted battle action enumerator.');
   if (patched !== original) writeFileSync(path, patched);
 } else if (process.argv[2] === '--self-test') {
   const run = new Function('rows', 'pr', 'o', patchRollout(before) + '; return rows;');
