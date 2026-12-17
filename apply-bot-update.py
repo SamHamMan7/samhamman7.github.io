@@ -55,6 +55,11 @@ def main():
     extract(OUT / 'downloads/OfflineShowdown-browser-source.zip')
     extract(archive, overlay=True)
     apply_practice()
+    # Keep the original archive verifiable; apply the reviewed source-only fix after extraction.
+    shortlist_patch = ROOT / 'bot-updates/patch-vgc-shortlist.mjs'
+    subprocess.run(['node', str(shortlist_patch), '--self-test'], check=True)
+    subprocess.run(['node', str(shortlist_patch), '--apply',
+                    str(SNAPSHOT / 'scripts/lib/vgc-arena-rollout.mjs')], check=True)
     modules = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else SNAPSHOT / 'node_modules'
     if len(sys.argv) == 1:
         subprocess.run(['npm.cmd' if os.name == 'nt' else 'npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=SNAPSHOT, check=True)
