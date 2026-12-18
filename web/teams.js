@@ -48,7 +48,16 @@
   const sampleMenu = $('team-sample-select');
   if (sampleMenu) {
     const samples = window.BATTLE_SAMPLE_TEAMS || [];
-    const add = $('team-sample-add'), source = $('team-sample-source');
+    const add = $('team-sample-add'), source = $('team-sample-source'), play = $('team-sample-play');
+    const by = $('team-sample-by'), post = $('team-sample-post'), postWrap = $('team-sample-post-wrap');
+    const repo = $('team-sample-repo'), credit = window.BATTLE_SAMPLE_CREDIT;
+    if (repo && credit) { repo.href = credit.url; repo.textContent = credit.name.replace(/ \(.*\)$/, ''); }
+    // "Heavy_Bubbles (Name) · Singapore PBL 2027 Top 8 · 12 Dec 2026"
+    const creditText = sample => {
+      const c = sample.credit; if (!c) return 'Discharge’s practice team.';
+      const who = c.player && c.player !== c.owner ? `${c.owner} (${c.player})` : c.owner;
+      return [`By ${who}`, [c.event, c.rank].filter(Boolean).join(' '), c.date].filter(Boolean).join(' · ') + ' ·';
+    };
     const formats = {gen9ou:'Gen 9 OU',gen9championsvgc2026regmd:'Champions VGC Reg M-D'};
     for (const [format, label] of Object.entries(formats)) {
       const group = el('optgroup');
@@ -65,7 +74,15 @@
       const sample = selected();
       add.disabled = !sample;
       source.hidden = !sample;
-      if (sample) source.href = sample.source;
+      if (play) play.hidden = !sample;
+      if (by) by.textContent = sample ? creditText(sample) : '';
+      if (postWrap) postWrap.hidden = !sample?.credit?.link;
+      if (!sample) return;
+      source.href = sample.source;
+      source.textContent = /pokepast\.es/.test(sample.source) ? 'Pokepaste' : 'Team source';
+      if (post && sample.credit?.link) post.href = sample.credit.link;
+      // The battle page lists every sample; this opens it with this one already selected.
+      if (play) play.href = './battle.html?team=' + encodeURIComponent(sample.id);
     };
     sampleMenu.addEventListener('change', updateSample);
     add.addEventListener('click', () => {

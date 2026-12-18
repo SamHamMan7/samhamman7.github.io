@@ -150,7 +150,13 @@ def finalize():
         if '/gate.js' not in html:
             anchor = '<meta charset="UTF-8" />'
             assert anchor in html, 'battle.html charset meta not found'
-            battle_page.write_text(html.replace(anchor, anchor + '<script src="/gate.js"></script>', 1), encoding='utf-8')
+            html = html.replace(anchor, anchor + '<script src="/gate.js"></script>', 1)
+        # The battle page lists the sample teams (web/sample-teams.js) in its team selectors.
+        if '/sample-teams.js' not in html:
+            anchor = '<script type="module" src="/main.js"></script>'
+            assert html.count(anchor) == 1, 'battle.html main.js script not found'
+            html = html.replace(anchor, '<script src="/sample-teams.js"></script>' + anchor, 1)
+        battle_page.write_text(html, encoding='utf-8')
     metadata_path = SNAPSHOT / 'BROWSER-BOT-UPDATE.json'
     metadata = json.loads(metadata_path.read_text(encoding='utf-8')) if metadata_path.exists() else None
 

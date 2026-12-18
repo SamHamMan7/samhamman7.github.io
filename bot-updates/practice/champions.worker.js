@@ -43,14 +43,17 @@ export function validateChampionsTeam(paste){
 }
 const randomSeed=()=>Array.from(crypto.getRandomValues(new Uint16Array(4)));
 class Session{
- constructor({teamPaste,seed,difficulty='Very Strong',informationMode='bo3',rotation=null}){
+ constructor({teamPaste,opponentTeamPaste='',seed,difficulty='Very Strong',informationMode='bo3',rotation=null}){
   if(!['bo1','bo3'].includes(informationMode))throw Error('Invalid Champions information mode');
-  Object.assign(this,{teamPaste,seed:seed||randomSeed(),difficulty,informationMode,rotation,turn:0,ended:false,request:null,token:0,pending:null,closed:false,log:[],recorded:false});
+  Object.assign(this,{teamPaste,opponentTeamPaste,seed:seed||randomSeed(),difficulty,informationMode,rotation,turn:0,ended:false,request:null,token:0,pending:null,closed:false,log:[],recorded:false});
   let s=this.seed.reduce((a,w)=>Math.imul(a^w,16777619)>>>0,2166136261);this.random=()=>{s=(s+0x6d2b79f5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
  }
  async start(){
   const v=validateChampionsTeam(this.teamPaste);if(v.errors.length)throw Error(v.errors.join('\n'));
-  const packed=sim.Teams.pack(v.team);this.packed=packed;this.aiTeam=nextTeam(this.seed,this.random,this.rotation);this.streams=sim.getPlayerStreams(new sim.BattleStream());
+  const packed=sim.Teams.pack(v.team);this.packed=packed;
+  // The player may pick the team Discharge plays (a sample or their own); it is played as given.
+  if(this.opponentTeamPaste){const o=validateChampionsTeam(this.opponentTeamPaste);if(o.errors.length)throw Error('Opponent team: '+o.errors.join('\n'));this.aiTeam={id:'chosen',packed:sim.Teams.pack(o.team)};}
+  else this.aiTeam=nextTeam(this.seed,this.random,this.rotation);this.streams=sim.getPlayerStreams(new sim.BattleStream());
   void this.consumeP1();void this.consumeP2();
   for(const c of ['omniscient','spectator','p3','p4'])void(async()=>{try{for await(const _ of this.streams[c]){}}catch{}})();
   await this.streams.omniscient.write(`>start ${JSON.stringify({formatid:FORMAT,seed:this.seed})}`);
@@ -332,7 +335,7 @@ let session=null;
 self.onmessage=async({data})=>{
  try{
   if(data.type==='validate')return postMessage({type:'validation',validation:validateChampionsTeam(data.paste)});
-  if(data.type==='start'){await session?.close();const o=data.options||{};if(o.format!==FORMAT)throw Error("Unsupported Champions format");session=new Session({teamPaste:o.teamPaste,seed:Array.isArray(o.seed)&&o.seed.length===4?o.seed:null,difficulty:o.difficulty,informationMode:o.informationMode||'bo3',rotation:o.rotation&&typeof o.rotation==='object'?{seed:o.rotation.seed|0,game:o.rotation.game|0}:null});await session.start();return;}
+  if(data.type==='start'){await session?.close();const o=data.options||{};if(o.format!==FORMAT)throw Error("Unsupported Champions format");session=new Session({teamPaste:o.teamPaste,opponentTeamPaste:typeof o.opponentTeamPaste==='string'?o.opponentTeamPaste:'',seed:Array.isArray(o.seed)&&o.seed.length===4?o.seed:null,difficulty:o.difficulty,informationMode:o.informationMode||'bo3',rotation:o.rotation&&typeof o.rotation==='object'?{seed:o.rotation.seed|0,game:o.rotation.game|0}:null});await session.start();return;}
   if(data.type==='calc')return postMessage({type:'calc',question:damageQuestion((data.seed>>>0)||1,{allowCrit:data.crit!==false}),token:data.token});
   if(data.type==='puzzle')return postMessage({type:'puzzle',puzzle:await newPuzzle((data.seed>>>0)||1)});
   if(data.type==='puzzle-answer')return postMessage({type:'puzzle-result',result:await answerPuzzle(data.choice)});

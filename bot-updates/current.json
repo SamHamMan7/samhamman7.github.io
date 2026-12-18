@@ -1,9 +1,9 @@
 {
-  "archive": "bot-updates/discharge-regmd-sim-71f3f31.zip",
-  "sha256": "6e8386ba306b0e32c4a34c4ced42c955593542d10c9c2f803c5e0b0a526971f3",
+  "archive": "bot-updates/discharge-regmd-samples.zip",
+  "sha256": "875e25b33e913a82006c27c81fa208b8da7eba4fc8b9f9f691dfb7c788b29135",
   "botUpdate": {
     "sourceCommit": "f098078",
-    "updated": "2026-12-16",
+    "updated": "2026-12-18",
     "browserAdapter": "static sprites, move animations on, silent",
     "variety": "Champions rotates its team pool, remixes sets and applies the preferred abilities to its own practice teams. The neural policy samples legal joint actions.",
     "gameReview": "The browser saves the last eight finished Champions games. Game review uses a separate search to compare moves and show likely replies. It cannot recover the practice policy's original predictions.",
@@ -19,16 +19,17 @@
     "ouTeams": "The OU bot draws its team each game from 28 gen9ou teams: the 3 bundled teams plus 25 curated pkmn/teams gen9ou teams (catalog 2a4d2d6), each validated for gen9ou and the team coherence filter",
     "replyAnalysis": "Postgame and puzzle disclosures show named joint replies, search weights and the public replay actions.",
     "regmdLegality": "Champions v1.3.0 additions are legal in Reg M-D. Teambuilder data rebuilt by the pinned client 1e3b209 build-indexes from Showdown 71f3f31 (bot-updates/client-data.json), with gen5 sprites for Heatran-Mega and the three Tatsugiri Megas.",
-    "championsSimulator": "Champions worker rebuilt on Showdown 71f3f31 (was 3d2b7c4): Order Up no longer boosts after Tatsugiri faints, a commanding Tatsugiri is no longer treated as a target of spread moves, Illusion clears on switch-out, Parental Bond skips OHKO moves, and too many forced switches in one turn ties the battle."
+    "championsSimulator": "Champions worker rebuilt on Showdown 71f3f31 (was 3d2b7c4): Order Up no longer boosts after Tatsugiri faints, a commanding Tatsugiri is no longer treated as a target of spread moves, Illusion clears on switch-out, Parental Bond skips OHKO moves, and too many forced switches in one turn ties the battle.",
+    "sampleTeams": "The battle page lists the sample teams (web/sample-teams.js: the Regidrago and Mega Charizard Y sun team plus 269 VGCPastes Repository Reg M-D teams) in its team selector and Teambuilder without saving them, and battle.html?team=ID opens with one selected. For Champions the player can also pick the team Discharge plays (a sample or one of their own); the Champions worker validates it and plays it as given instead of its rotating pool."
   },
   "expectedWorkers": {
-    "main.js": "7cd7d54cd3a863cca3a73bbfa3c419250f28cfad42b502eb2a28213175de1d91",
+    "main.js": "f0763990e24465f7153d1d3a2cbc40b66605454ab77656a4adbd120e2efb109a",
     "ai.worker.js": "8d841404c69621fea038197dec9cf3cdd3e0245ec30171071221bc8c31e5deed",
     "engine.worker.js": "c440c301144806e9b92e671776f1eb0fb18dfee0900e99eb24f6e4b80867ef45"
   },
   "championsWorker": {
     "file": "web/champions.worker.js",
-    "sha256": "b8a1a7d373c0bfbb73953c42e70a5658f79b39aa3a52a3b508a94c1c9291bfe3",
-    "builtFrom": "Reg M-D overlay, bot-updates/practice and pinned Showdown 71f3f3178ae50583272f9686a29c6c3a877f3e6f"
+    "sha256": "fa22802e085537b707c4ff71e962f2182b9f2b2076f11f6934ed17c9f7a411fd",
+    "builtFrom": "Reg M-D overlay (discharge-regmd-samples.zip), bot-updates/practice and pinned Showdown 71f3f3178ae50583272f9686a29c6c3a877f3e6f"
   }
 }
