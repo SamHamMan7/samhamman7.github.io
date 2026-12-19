@@ -26,7 +26,8 @@ test('sample teams: the sun team first, then credited VGCPastes Reg M-D teams', 
   const {BATTLE_SAMPLE_TEAMS: teams, BATTLE_SAMPLE_CREDIT: credit} = await loadSamples();
   assert.equal(teams[0].id, 'regmd-discharge-sun');
   assert.match(credit.name, /VGCPastes/);
-  assert.ok(teams.length > 200);
+  // The sun team, then 133 VGCPastes teams: with EVs, one per group sharing >=4 of 6 Pokemon.
+  assert.equal(teams.length, 134);
   assert.equal(new Set(teams.map(team => team.id)).size, teams.length);
   for (const team of teams) {
     assert.equal(team.format, FORMAT, team.id);

@@ -134,15 +134,17 @@ node serve.mjs
 Games tab: "My teams" lists the teams saved in the Showdown teambuilder (same browser storage), adds teams from pasted export text, and backs them up to a file.
 
 **Sample teams (18 Dec 2026).** `web/sample-teams.js` holds Discharge's Regidrago and
-Mega Charizard Y sun team, then all 269 Champions Reg M-D teams from the
+Mega Charizard Y sun team, then 133 of the 269 Champions Reg M-D teams from the
 [VGCPastes Repository](https://docs.google.com/spreadsheets/d/1axlwmzPA49rYkqXh7zHvAtSP-TKbM0ijGYBPRflLSWw/edit?gid=1931060032)
-(Champions M-D sheet). Each is named like `MD269 - Heavy_Bubbles, Singapore PBL 2027 Top 8`
+(Champions M-D sheet), newest first. Only teams whose paste has EVs are kept, then one per group of
+teams sharing 4 or more of their 6 Pokemon: the best tournament placing, then the newest.
+Each is named like `MD268 - michaelsgvgc, Singapore PBL 2027 Top 8`
 and credits the player, event, date, paste and post. All pass the Champions worker's Reg M-D
 validator. MD262's paste spells Lightning Rod as "Lighting Rod"; it is read as Lightning Rod. The earlier
 pkmn/teams samples were removed, including the gen9ou ones. The OU bot's own 28-team pool is
 unchanged. The battle page loads the same file. Samples show in its team selector and Teambuilder
 under the folders "Sample teams" and "VGCPastes M-D". They are not saved to your teams unless you
-edit one. `battle.html?team=MD269` opens with that team selected; "Play it" on the Games tab links
+edit one. `battle.html?team=MD268` opens with that team selected; "Play it" on the Games tab links
 there. For Champions, "Opponent team" picks the team Discharge plays: a sample or one of yours. The
 default is its own rotating pool. The Champions worker validates a chosen team and plays it unchanged.
 
