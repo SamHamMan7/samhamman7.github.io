@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'">
-<title>What would you do? · Pokémon Showdown</title>
+<title>Ladder positions · Pokémon Showdown</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/style/battle.css">
 <link rel="stylesheet" href="/style/oldclient.css">
@@ -28,8 +28,6 @@
 .puzzle-take{margin:.9em 0}
 .puzzle-take .button{margin-right:.4em}
 .puzzle-take [aria-pressed=true]{outline:2px solid currentColor;outline-offset:1px}
-.puzzle-sets{display:flex;gap:.3rem}
-.puzzle-sets [aria-current=page]{outline:2px solid currentColor;outline-offset:1px;font-weight:bold}
 .puzzle-meta{font-size:.875rem;opacity:.8}
 .puzzle-feedback ol{padding-left:1.4em}
 .puzzle-take textarea{box-sizing:border-box;margin-top:.6em;width:100%;max-width:36em}
@@ -39,8 +37,7 @@
 <body>
 <header class="header puzzle-header">
  <a href="./#play" aria-label="Games"><img src="/pokemonshowdownbeta.png" width="146" height="44" alt="Pokémon Showdown"></a>
- <strong>What would you do?</strong>
- <nav class="puzzle-sets" aria-label="Puzzle set"><a class="button" data-set="generated" href="./puzzle.html">Generated</a><a class="button" data-set="ladder" href="./puzzle.html?set=ladder">Ladder games</a></nav>
+ <strong>Ladder positions</strong>
  <button class="button" type="button" id="puzzle-skip" hidden>Skip</button>
  <a class="button" href="./damage.html">Damage guess</a>
 </header>

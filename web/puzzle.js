@@ -1,20 +1,14 @@
-// The official BattleRoom owns the battlefield, choices and targets. This
-// adapter substitutes a single local puzzle worker for the Showdown socket.
+// Showdown handles targeting and choices. Saved ladder records supply the outcomes.
 import {parsePuzzleChoice} from './puzzle-choice.js';
 import {appendObservedReplies, searchAnalysis} from './search-analysis.js';
-import {feedbackEntry, ladderFeedbackEntry, ladderProgressKey, loadFeedback, loadLadderDone, loadPuzzleProgress, markLadderDone,
+import {ladderFeedbackEntry, ladderProgressKey, loadFeedback, loadLadderDone, loadPuzzleProgress, markLadderDone,
   nextLadderPosition, puzzleProgressText, recordPuzzleGrade, saveFeedback, searchScore} from './puzzle-feedback.js';
 
 const roomElement = document.getElementById('puzzle-room');
 const roomId = 'battle-offline-puzzle';
 const progressElement = document.getElementById('puzzle-progress');
-// Two sets: positions the worker generates from self-play (default) and real Reg M-D positions from
-// our bots' vgc.bot ladder games (?set=ladder, web/ladder-puzzles.json, graded offline).
-const ladderMode = new URLSearchParams(location.search).get('set') === 'ladder';
-for (const link of document.querySelectorAll('[data-set]')) {
-  if ((link.dataset.set === 'ladder') === ladderMode) link.setAttribute('aria-current', 'page');
-}
-const statsKey = ladderMode ? ladderProgressKey : undefined;
+// Both the legacy puzzle URL and the ladder link share the existing ladder history.
+const statsKey = ladderProgressKey;
 let progressStorage;
 try { progressStorage = localStorage; } catch {}
 const progress = loadPuzzleProgress(progressStorage, statsKey);
@@ -91,7 +85,7 @@ function makeFeedbackBox(entry, botName = 'Discharge') {
   return box;
 }
 
-let worker, room, puzzle, feedback, requestId = 0, phase = 'loading';
+let room, puzzle, feedback, requestId = 0, phase = 'loading';
 const newFeedback = () => {
   const panel = element('section', '', 'puzzle-feedback');
   panel.setAttribute('aria-live', 'polite');
@@ -107,14 +101,14 @@ function paint() {
 function showStatus(text, retry = false) {
   feedback = newFeedback();
   feedback.append(element('p', text));
-  if (retry) feedback.append(button('Try another puzzle', ask));
+  if (retry) feedback.append(button('Try again', ask));
   if (room) paint();
   else roomElement.replaceChildren(feedback);
 }
 
 function send(message, id) {
   if (id !== roomId || phase !== 'choosing' || !message.startsWith('/choose ')) return;
-  const choice = parsePuzzleChoice(message, requestId, puzzle.legal.map(x => typeof x === 'string' ? x : x.command));
+  const choice = parsePuzzleChoice(message, requestId, puzzle.legal.map(x => x.command));
   if (!choice) {
     // The pinned room may generate an unavailable command as the active
     // list changes. Reset its actual choice builder after endTurn() finishes.
@@ -127,9 +121,7 @@ function send(message, id) {
     return;
   }
   phase = 'grading';
-  if (ladderMode) { queueMicrotask(() => showLadderResult(choice)); return; }
-  queueMicrotask(() => showStatus('Discharge is checking your play…'));
-  worker.postMessage({type: 'puzzle-answer', choice});
+  queueMicrotask(() => showLadderResult(choice));
 }
 
 // BattleRoom's shared App hooks only. There is no App connection, chat input
@@ -156,58 +148,17 @@ const PuzzleRoom = BattleRoom.extend({
 });
 
 function render(position) {
-  // Generated puzzles always seat the player as p1; ladder positions keep the bot's side.
-  if (!position.request?.side?.id || (!ladderMode && position.request.side.id !== 'p1') || !position.request.active?.length) throw new Error('Missing puzzle player request');
+  if (!['p1', 'p2'].includes(position.request?.side?.id) || !position.request.active?.length) throw new Error('Missing ladder player request');
   const host = element('div', '', 'ps-room');
   roomElement.replaceChildren(host);
   puzzle = position;
   phase = 'choosing';
-  room = new PuzzleRoom({el: host, nojoin: true, title: 'What would you do?'});
+  room = new PuzzleRoom({el: host, nojoin: true, title: 'Ladder positions'});
   room.autoTimerActivated = true;
   room.$options.hide();
   room.updateLayout();
-  room.receive('|init|battle\n|title|What would you do?\n' + position.log.filter(line => !/^\|(init|title)\|/.test(line)).join('\n'));
+  room.receive('|init|battle\n|title|Ladder positions\n' + position.log.filter(line => !/^\|(init|title)\|/.test(line)).join('\n'));
   room.receive('|request|' + JSON.stringify({...position.request, rqid: ++requestId, noCancel: true}));
-}
-
-function showResult(result) {
-  const {step,lines} = result;
-  if (phase !== 'grading') return;
-  phase = 'result';
-  feedback = newFeedback();
-  if (step.bot?.label && Number.isFinite(step.bot.chance)) {
-    feedback.append(element('h3', Number.isInteger(step.turn) ? `Discharge search · Turn ${step.turn}` : 'Discharge search recommends'));
-    feedback.append(element('p', step.bot.label, 'broadcast-blue'));
-    if (Number.isFinite(step.yours?.chance)) {
-      recordPuzzleGrade(progressStorage, progress, step);
-      showProgress();
-      feedback.append(element('p', `You played ${step.yours.label}.`));
-      feedback.append(element('p', `Search score out of 100 · Your play ${step.yours.chance} · Search’s pick ${step.bot.chance}`));
-    }
-    if (step.rows?.length) {
-      const details = element('details');
-      details.append(element('summary', 'Other moves checked by the puzzle search'));
-      const list = element('ul');
-      for (const row of step.rows) list.append(element('li', `${row.label} · ${row.chance}/100 search score`));
-      details.append(list);
-      feedback.append(details);
-    }
-  } else {
-    feedback.append(element('p', step.error || 'Discharge could not grade this position.'));
-  }
-  const analysis = searchAnalysis(step, {sampledReply: true});
-  appendObservedReplies(analysis, lines, 'p2', step.turn);
-  feedback.append(analysis);
-  const entry = feedbackEntry(puzzle,result);
-  if (entry) feedback.append(makeFeedbackBox(entry));
-  feedback.append(button('Next puzzle', ask));
-  paint();
-  room.request = null;
-  room.side = '';
-  if (lines?.length) {
-    room.battle.play();
-    room.add(lines.join('\n'));
-  }
 }
 
 const LADDERS = {ots: 'open sheets', otsrandom: 'open sheets, random teams', '': 'closed sheets', random: 'closed sheets, random teams'};
@@ -275,7 +226,7 @@ async function askLadder() {
 }
 const skipButton = document.getElementById('puzzle-skip');
 skipButton?.addEventListener('click', () => {
-  if (!ladderMode || phase !== 'choosing' || !puzzle) return;
+  if (phase !== 'choosing' || !puzzle) return;
   done = markLadderDone(progressStorage, puzzle.id);
   ask();
 });
@@ -289,38 +240,15 @@ function ask() {
     room.remove();
     room = null;
   }
-  if (ladderMode) {
-    if (skipButton) skipButton.hidden = true;
-    showStatus('Loading a ladder position…');
-    void askLadder().catch(error => showError(error.message));
-    return;
-  }
-  showStatus('Setting up a position…');
-  worker.postMessage({type: 'puzzle', seed: crypto.getRandomValues(new Uint32Array(1))[0] || 1});
+  if (skipButton) skipButton.hidden = true;
+  showStatus('Loading a ladder position…');
+  void askLadder().catch(error => showError(error.message));
 }
 
 function showError(error) {
   phase = 'error';
-  showStatus(error, !!worker || ladderMode);
+  showStatus(error, true);
 }
 
-if (ladderMode) ask();
-else try {
-  worker = new Worker(new URL('./champions.worker.js', import.meta.url), {type: 'module'});
-  worker.onerror = () => showError('Could not load the puzzle simulator. Reload to try again.');
-  worker.onmessage = ({data}) => {
-    try {
-      if (data.type === 'ready') ask();
-      else if (data.type === 'puzzle') render(data.puzzle);
-      else if (data.type === 'puzzle-result') showResult(data.result);
-      else if (data.type === 'error') showError(data.message);
-    } catch (error) {
-      showError(error.message);
-    }
-  };
-} catch {
-  showError('This browser could not start the puzzle simulator.');
-}
-
+ask();
 addEventListener('resize', () => room?.updateLayout());
-addEventListener('pagehide', () => worker?.terminate());

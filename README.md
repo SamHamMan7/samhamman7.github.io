@@ -38,7 +38,7 @@ marked “My move is better” with the current puzzle worker.
 node audit-puzzle-feedback.mjs path/to/puzzle-feedback.json
 ```
 
-**Ladder games** (`puzzle.html?set=ladder`) shows real Reg M-D turns from our
+**Ladder positions** (`puzzle.html?set=ladder` and `puzzle.html`) shows real Reg M-D turns from our
 openVGC bots’ vgc.bot losses and close games. It favours endgames, turns where
 the bot Protected or failed to KO, and turns where its choice and the Discharge
 search disagree. After you answer, the page shows what the bot played, the

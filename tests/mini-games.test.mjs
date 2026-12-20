@@ -79,11 +79,16 @@ test('the real BattleRoom command stays within the worker’s joint action list'
   assert.equal(parsePuzzleChoice('/default|2', 2, legal), null);
 });
 
-test('Games exposes puzzles, and both practice pages link to each other', () => {
+test('Games and Damage guess link to a single Ladder positions page, including old bookmarks', () => {
   const home = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
-  assert.match(home, /href="\.\/puzzle.html"/); assert.match(home, /What would you do\?/);
-  assert.match(page('damage').html, /href="\.\/puzzle.html"/);
   const puzzle = fs.readFileSync(new URL('../web/puzzle.html', import.meta.url), 'utf8');
+  const app = fs.readFileSync(new URL('../web/puzzle.js', import.meta.url), 'utf8');
+  assert.deepEqual(home.match(/href="\.\/puzzle\.html[^"]*"/g), ['href="./puzzle.html?set=ladder"']);
+  assert.match(page('damage').html, /href="\.\/puzzle\.html\?set=ladder"/);
+  assert.match(puzzle, /<strong>Ladder positions<\/strong>/);
+  assert.doesNotMatch(home + puzzle + page('damage').html + app, /What would you do\?|data-set="generated"/i);
+  assert.doesNotMatch(app, /new Worker\(|location\.search/);
+  assert.match(app, /loadPuzzleProgress\(progressStorage, statsKey\)/);
   assert.match(puzzle, /href="\.\/damage.html"/);
   assert.match(puzzle, /src="\/js\/oldclient\/client-battle.js"/);
 });
