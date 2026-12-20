@@ -39,6 +39,11 @@ def apply_practice():
                    'src/ai/champions-team-abilities.mjs',
                    'scripts/lib/champions-team-variety.mjs'):
         shutil.copyfile(ROOT / 'bot-updates/practice' / Path(target).name, SNAPSHOT / target)
+    # Bundle the same credited samples as the team picker, so the default
+    # opponent has no network dependency and the two collections stay in sync.
+    samples = (ROOT / 'web/sample-teams.js').read_text(encoding='utf-8')
+    rows = json.loads(samples.split('window.BATTLE_SAMPLE_TEAMS = ', 1)[1].strip().removesuffix(';'))
+    write_json(SNAPSHOT / 'src/data/champions-practice-teams.json', rows)
 
 
 def main():

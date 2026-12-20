@@ -146,7 +146,10 @@ unchanged. The battle page loads the same file. Samples show in its team selecto
 under the folders "Sample teams" and "VGCPastes M-D". They are not saved to your teams unless you
 edit one. `battle.html?team=MD268` opens with that team selected; "Play it" on the Games tab links
 there. For Champions, "Opponent team" picks the team Discharge plays: a sample or one of yours. The
-default is its own rotating pool. The Champions worker validates a chosen team and plays it unchanged.
+default rotates through 126 complete Reg M-D teams from this collection in shuffled order.
+Each opponent keeps all six sets together with their original stat spreads. The automatic rotation
+skips eight teams that need Mega-Z artwork missing from the offline archive. You can still choose
+any of the 134 samples. The Champions worker validates a chosen team and plays it unchanged.
 
 ## Who can get in (the gate)
 

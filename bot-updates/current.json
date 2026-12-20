@@ -5,7 +5,7 @@
     "sourceCommit": "f098078",
     "updated": "2026-12-18",
     "browserAdapter": "static sprites, move animations on, silent",
-    "variety": "Champions rotates its team pool, remixes sets and applies the preferred abilities to its own practice teams. The neural policy samples legal joint actions.",
+    "variety": "Champions rotates 126 intact Reg M-D teams from the credited sample collection. A player-selected opponent uses the specified team unchanged. The neural policy samples legal joint actions.",
     "gameReview": "The browser saves the last eight finished Champions games. Game review uses a separate search to compare moves and show likely replies. It cannot recover the practice policy's original predictions.",
     "damageGame": "damage.html asks the Champions worker (calc message) for a position built from two pool teams and all 16 Showdown damage rolls of one move, for a guessing game",
     "puzzles": "Showdown controls, labelled turn and local search score. Native matchup preview and a faster Modest Dragonite on the MC501 player practice roster. Local verdicts and comments export with a seeded replay record.",
@@ -29,7 +29,7 @@
   },
   "championsWorker": {
     "file": "web/champions.worker.js",
-    "sha256": "fa22802e085537b707c4ff71e962f2182b9f2b2076f11f6934ed17c9f7a411fd",
+    "sha256": "41837e3705c09452a7fe6cb9effc9b4c222b30d6f8b474b5823de09f0660a40f",
     "builtFrom": "Reg M-D overlay (discharge-regmd-samples.zip), bot-updates/practice and pinned Showdown 71f3f3178ae50583272f9686a29c6c3a877f3e6f"
   }
 }

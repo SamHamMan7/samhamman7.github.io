@@ -89,4 +89,27 @@ test('sample teams pass the Champions validator, and Discharge plays a chosen te
   worker.postMessage({type: 'start', options: {format: FORMAT, teamPaste: exportTeam(mine.packed), opponentTeamPaste: 'Pikachu @ Light Ball\n- Thunderbolt', seed: [1, 2, 3, 4]}});
   const refused = await waitFor(m => m.type === 'error', bad);
   assert.match(refused.message, /^Opponent team:/);
+
+  // The postgame record includes held items, moves and stat points omitted
+  // from the open team sheet. Check a complete shuffled cycle in the real worker.
+  const originals = new Set(teams.map(team => team.packed));
+  const seen = new Set();
+  const draw = async (game, seed) => {
+    const start = received.length;
+    worker.postMessage({type: 'start', options: {format: FORMAT, teamPaste: exportTeam(mine.packed),
+      rotation: {seed: 71, game}, seed, informationMode: 'bo1'}});
+    const request = await waitFor(m => m.type === 'request' || m.type === 'error', start);
+    assert.equal(request.type, 'request', request.message);
+    worker.postMessage({type: 'forfeit'});
+    const saved = await waitFor(m => m.type === 'record' || m.type === 'error', start);
+    assert.equal(saved.type, 'record', saved.message);
+    return saved.record.p2;
+  };
+  for (let i = 0; i < 126; i++) {
+    const team = await draw(i, [3, 5, 7, i]);
+    assert.ok(originals.has(team), 'each team must match all six published builds');
+    assert.ok(!seen.has(team), 'no repeat before the cycle completes');
+    seen.add(team);
+  }
+  assert.equal(await draw(0, [4, 3, 2, 1]), seen.values().next().value);
 });

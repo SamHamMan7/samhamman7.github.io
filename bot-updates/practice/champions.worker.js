@@ -11,7 +11,8 @@ import {chooseArenaPreview} from '../../scripts/lib/vgc-arena-preview.mjs';
 import {chooseArenaReplacement} from '../../scripts/lib/vgc-arena-phase.mjs';
 import {ARENA_PROFILES} from '../../scripts/lib/vgc-arena-agent.mjs';
 import {createChampionsBrowserTeamPool,createChampionsAITeamPool} from '../../scripts/lib/champions-ai-teams.mjs';
-import {createTeamVariety} from '../../scripts/lib/champions-team-variety.mjs';
+import {practiceTeams} from '../../scripts/lib/champions-team-variety.mjs';
+import samples from '../data/champions-practice-teams.json' with {type:'json'};
 
 const FORMAT='gen9championsvgc2026regmd',dex=sim.Dex.mod('champions'),aiTeams=createChampionsBrowserTeamPool(sim,FORMAT);
 // Review and puzzle scoring still need a counterfactual payoff table. They
@@ -21,17 +22,16 @@ const STABLE=ARENA_PROFILES['discharge-v2'];
 // (within 0.09 on its -1..1 scale) instead of nearly always the top one, so
 // the same position is not always answered the same way. Search is unchanged.
 const DISCHARGE={...STABLE,settings:{...STABLE.settings,mixWindow:.09,mixTemperature:.045}};
-// Team variety: the page counts games and keeps a shuffle seed, so the bot works through the
-// whole pool in a shuffled order before any team comes back, and each team's sets are remixed.
-const varyTeam=createTeamVariety(sim,FORMAT,aiTeams.entries,createChampionsAITeamPool(sim,undefined,FORMAT).entries);
-function nextTeam(seed,random,rotation){
- let team=aiTeams.select(seed);const n=aiTeams.entries.length;
+// Practice rotates intact M-D teams. Keep the damage calculator's seeded pool independent.
+const opponents=createChampionsAITeamPool(sim,practiceTeams(sim,FORMAT,samples),FORMAT);
+function nextTeam(seed,rotation){
+ let team=opponents.select(seed);const n=opponents.entries.length;
  if(rotation&&Number.isInteger(rotation.game)&&rotation.game>=0&&Number.isInteger(rotation.seed)){
   let s=(rotation.seed^Math.imul(Math.floor(rotation.game/n)+1,2654435761))>>>0;const r=()=>{s=(s+0x6d2b79f5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
-  const order=aiTeams.entries.map((_,i)=>i);for(let i=n-1;i>0;i--){const j=Math.floor(r()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
-  team=aiTeams.entries[order[rotation.game%n]];
+  const order=opponents.entries.map((_,i)=>i);for(let i=n-1;i>0;i--){const j=Math.floor(r()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
+  team=opponents.entries[order[rotation.game%n]];
  }
- return {id:team.id,packed:varyTeam(team.packed,random)};
+ return team;
 }
 export function validateChampionsTeam(paste){
  try{
@@ -53,7 +53,8 @@ class Session{
   const packed=sim.Teams.pack(v.team);this.packed=packed;
   // The player may pick the team Discharge plays (a sample or their own); it is played as given.
   if(this.opponentTeamPaste){const o=validateChampionsTeam(this.opponentTeamPaste);if(o.errors.length)throw Error('Opponent team: '+o.errors.join('\n'));this.aiTeam={id:'chosen',packed:sim.Teams.pack(o.team)};}
-  else this.aiTeam=nextTeam(this.seed,this.random,this.rotation);this.streams=sim.getPlayerStreams(new sim.BattleStream());
+  else this.aiTeam=nextTeam(this.seed,this.rotation);
+  this.streams=sim.getPlayerStreams(new sim.BattleStream());
   void this.consumeP1();void this.consumeP2();
   for(const c of ['omniscient','spectator','p3','p4'])void(async()=>{try{for await(const _ of this.streams[c]){}}catch{}})();
   await this.streams.omniscient.write(`>start ${JSON.stringify({formatid:FORMAT,seed:this.seed})}`);
