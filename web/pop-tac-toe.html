@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A forced win in toroidal Pop Tac Toe · Samuel Gu</title>
+<style>
+body{max-width:39rem;margin:auto;padding:3rem 6% 5rem;color:#192c39;background:#fcfbf7;font:1.16rem/1.62 Georgia,serif}
+a{color:#096660;text-underline-offset:.18em}nav,header p,footer{font: .94rem/1.6 system-ui,sans-serif}
+header{border-bottom:1px solid #8ca49e;margin:2rem 0}h1{font-size:clamp(2.1rem,7vw,3.3rem);line-height:1.05;letter-spacing:-.035em;margin-bottom:1rem}
+h2{font-size:1.35rem;margin:1.8em 0 .4em}p{margin:.65em 0}aside{padding:.9em 1.2em;border-left:3px solid #096660;background:#edf4ee}
+code{font-size:.85em;overflow-wrap:anywhere}footer{margin-top:2rem;border-top:1px solid #8ca49e;padding-top:1rem}
+@media print{nav{display:none}body{padding:0;font-size:11pt;background:white}h2{break-after:avoid}aside{break-inside:avoid}}
+</style>
+<nav><a href="./#accomplishments">← Accomplishments</a></nav>
+<article><header><h1>A forced win in toroidal Pop Tac Toe</h1><p>Samuel Gu &nbsp; · &nbsp; Research note &nbsp; · &nbsp; 23 December 2026</p></header>
+<aside><strong>Result.</strong> From the empty 8 × 8 torus with eight checkers per player, Blue can force a win in at most 16 individual placements, before either player travels. A strategy certificate containing 879,896 states establishes this bound.</aside>
+<h2>1. The game</h2>
+<p>Blue moves first. Players alternate placing a checker from their reserve on an empty square. Each adjacent checker of either color moves one square directly away from the placement unless its destination is occupied. All eight directions use the same board snapshot. Both coordinates wrap around the board.</p>
+<p>For example, placing at row 4, column 2 pushes a checker at (4, 1) to (4, 8) if that square is empty. This same wraparound applies to lines. Columns 8, 1 and 2 in one row form three consecutive squares.</p>
+<p>After the pushes, a line of three horizontally, vertically or diagonally wins. If both colors have lines, the result is a draw. In the chosen ruleset play continues when reserves run out, with king moves to empty neighbors. The strategy wins during placement, so the proof never needs to evaluate a travel move.</p>
+<h2>2. What a strategy must prove</h2>
+<p>A single winning game leaves open what would happen if Red played differently. The certificate answers that question at each Red turn. Let <i>W</i>(<i>s</i>, <i>k</i>) mean that Blue can force a win from position <i>s</i> with at most <i>k</i> further placements.</p>
+<p>A terminal Blue win satisfies <i>W</i> for every budget. A draw or Red win fails. An ongoing position fails if the budget is zero or the mover has no checker left to place. Otherwise, decrease the budget by one and apply the following test.</p>
+<ul><li><strong>Blue to move.</strong> The recorded placement must be legal and its successor must satisfy <i>W</i>.</li><li><strong>Red to move.</strong> Every legal placement must produce a successor satisfying <i>W</i>.</li></ul>
+<p>For instance, after Blue’s opening there are 63 legal Red replies. Even if many replies lead to equivalent positions, the proof must account for all 63.</p>
+<h2>3. Why the check suffices</h2>
+<p>Each placement removes exactly one checker from the combined reserves. On a torus no push can return a checker to a reserve. Thus the reserve total falls from 16 by one on every turn.</p>
+<p>Induct on that total. At zero, only a completed Blue win passes. For an ongoing position, assume the checked successors with one fewer reserve checker are winning. On Blue’s turn the recorded move reaches such a successor. On Red’s turn the opponent must reach one regardless of the move chosen. This proves the claim for the current position. Applying the check at the empty board gives the stated bound.</p>
+<p>This is a <em>weak solution</em> in game-solving terminology. It establishes the outcome under perfect play from the starting position. It leaves open the shortest forced win and the value of positions reached after other Blue choices.</p>
+<h2>4. Verification and scope</h2>
+<p>An independent C++ checker accepted the certificate. The published verification record reports a full local Lean 4.32.0 build and kernel replay of <code>PopTacToe.Generated.Root.initial_blue_forces_win</code>. The reported axioms are <code>propext</code> and <code>Quot.sound</code>. Hosted continuous integration checks a sample of the generated replay. Instructions for reproducing the full check appear in the repository.</p>
+<p>The result applies to the formal rules and a player following the certified strategy. It gives no guarantee for a time-limited search engine. Under Reincarnation, a checker pushed off the board returns to its owner, so the decreasing-reserve argument no longer applies.</p></article>
+<footer><strong>Rules and proof materials</strong><br>
+<a href="https://mymathapps.com/mymacalc-sample/MathCircleApps/2PGames/PopTacToe/PopTacToe.html">MyMathApps game rules</a> · <a href="https://github.com/SamHamMan7/PopTacToeBot/releases/tag/v1.0.0-torus-solution">Certificate release</a> · <a href="https://github.com/SamHamMan7/PopTacToeBot/tree/v1.0.0-torus-solution/lean/PopTacToe">Lean definitions</a> · <a href="https://github.com/SamHamMan7/PopTacToeBot/blob/main/certificate/manifest.json">Verification record</a> · <a href="https://github.com/SamHamMan7/PopTacToeBot#formal-result">Replay instructions</a></footer></html>
