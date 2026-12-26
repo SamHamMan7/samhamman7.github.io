@@ -110,7 +110,9 @@
       main.append(el('strong', '', t.name || 'Untitled'), el('span', 'team-format', t.format || 'any format'), el('span', 'team-mons', species(t.packed).join(' · ')));
       x.type = 'button'; x.setAttribute('aria-label', 'Delete team ' + t.name);
       x.addEventListener('click', () => { if (x.dataset.sure !== '1') { x.dataset.sure = '1'; x.textContent = 'Delete?'; x.classList.add('sure'); return; } const all = read(); all.splice(i, 1); write(all); draw(); say('Team deleted.'); });
-      li.append(main, x); return li;
+      li.append(main);
+      if (t.format === 'gen9championsvgc2026regmd') { const edit = el('a', 'small', 'Edit'); edit.href = './team.html?saved=' + encodeURIComponent((t.folder ? t.folder + '/' : '') + t.name); edit.setAttribute('aria-label', 'Edit team ' + t.name); li.append(edit); const play = el('a', 'small', 'Play'); play.href = edit.getAttribute('href').replace('team.html', 'battle.html'); play.setAttribute('aria-label', 'Play team ' + t.name); li.append(play); }
+      li.append(x); return li;
     }));
     if (!teams.length) list.append(el('li', 'muted', 'No teams yet. Paste one below, or build one in the Teambuilder.'));
     $('team-backup').hidden = !teams.length;

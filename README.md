@@ -151,6 +151,22 @@ Each opponent keeps all six sets together with their original stat spreads. The 
 skips eight teams that need Mega-Z artwork missing from the offline archive. You can still choose
 any of the 134 samples. The Champions worker validates a chosen team and plays it unchanged.
 
+**Team builder (26 Dec 2026).** `web/team.html` builds a Champions Reg M-D team: usual sets, partners,
+matchups, similar published teams, Showdown text, and the rules check from the Champions worker. It shares saved
+teams with the battle page. **Save and play** opens the battle page with
+the team selected (`battle.html?saved=NAME`). `team.html?sample=MD268` opens a sample team and `?saved=NAME` a saved one.
+`web/team-logic.js` holds the scoring, and `web/team-data.json` is a snapshot of 3,953 public Limitless team sheets
+(10 to 26 Dec 2026, no player names) plus VGCPastes spreads. To refresh it, download the sheets, then build the
+file with a built Pokemon Showdown checkout that has the format:
+
+```powershell
+node fetch-team-sheets.mjs sheets.json
+node build-team-data.mjs PATH_TO_POKEMON_SHOWDOWN sheets.json
+```
+
+Tests: `node --test tests/team-builder.test.mjs`. `node preview-local.mjs` serves `web/` over `dist/` on this
+computer without a build. It skips the lock screen, so use it only for local work.
+
 ## Who can get in (the gate)
 
 `web/gate.js` loads first in every page's `<head>` (the Showdown page gets it from `assemble.py`)
