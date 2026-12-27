@@ -60,7 +60,7 @@ export async function loadModels(runtime){
   const ve=await loadVgcEngine();
   const bringNet=await createBringNet(ort,await readGraph(manifest.graphs['bring-value']),options);
   const net=await createNet(ort,{encode:await readGraph(manifest.graphs.encode),slot1:await readGraph(manifest.graphs.slot1),options});
-  return {ve,net,bringNet};
+  return {ve,net,bringNet,ort};
 }
 let ready;
 export async function practicePlayer({baseStats,rng,side='p2'},preloaded){

@@ -330,6 +330,6 @@ export function createTeamLogic(data) {
     }).filter(t => t.shared.length >= Math.min(2, mine.size)).sort((a, b) => b.shared.length - a.shared.length).slice(0, limit);
   }
 
-  return {data, mons, moves, items, abilities, natures, types, total, usage, megaOf, battleForm, newSet, stats, weaknesses, sharedWeak, uncovered, threats, outspeeds, topSpeeds,
+  return {data, rosters, mons, moves, items, abilities, natures, types, total, usage, megaOf, battleForm, newSet, stats, weaknesses, sharedWeak, uncovered, threats, outspeeds, topSpeeds,
     standardPoints, pointsFor, suggestSet, partners, evidence, fill, roles, gaps, exportSet, exportTeam, importTeam, pack, unpack, find, similar, canLearn};
 }

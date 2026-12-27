@@ -1,6 +1,7 @@
 // Team builder page. The rules, suggestions and text formats are in team-logic.js; legality comes from
 // the Showdown validator inside the Champions worker the battle page already uses.
 import {createTeamLogic, FORMAT, STAT, MAX_POINTS, MAX_STAT, toID} from './team-logic.js';
+import {createEvolve} from './team-evolve.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, ...kids) => { const x = document.createElement(tag); if (cls) x.className = cls; x.append(...kids.filter(k => k !== null && k !== undefined && k !== '')); return x; };
@@ -176,7 +177,7 @@ function pointsField(set, m, mega) {
 }
 
 // ---- the help side ----
-const VIEWS = {partners: 'Partners', matchups: 'Matchups', teams: 'Similar teams'};
+const VIEWS = {partners: 'Partners', matchups: 'Matchups', teams: 'Similar teams', evolve: 'Evolve'};
 function reasonText(r) {
   if (r.kind === 'use') return `On ${pct(r.share)} of tournament teams.`;
   if (r.kind === 'with') return `On ${pct(r.share)} of teams with ${r.names.length > 1 ? r.names.slice(0, -1).join(', ') + ' and ' + r.names.at(-1) : r.names[0]} (${r.both} of ${r.n}).`;
@@ -229,6 +230,13 @@ function renderTeams() {
   })) : el('p', '', 'No published team on this site shares two of your Pokémon.') : el('p', '', 'Add a Pokémon to find teams that use it.'),
   el('p', 'small muted', 'From the VGCPastes Repository, credited to the players who shared them.')];
 }
+// Made on first use and kept, so a run and its results survive switching tabs.
+let evolver = null;
+function renderEvolve() {
+  evolver ||= createEvolve(L, {el, button, sprite, samples, team: () => state.sets, legal: () => !!verdict?.errors && !verdict.errors.length, checking: () => state.sets.length === 6 && !verdict,
+    use: change => { keep(); state.sets = structuredClone(change.sets); slot = change.slot; changed(); say(`${change.text}: done.`, true); }});
+  return evolver.view();
+}
 // Built once, then only the pressed state changes, so glass.js can slide its highlight.
 function seg(box, entries, current, onPick) {
   if (!box.querySelector('button')) box.append(...entries.map(([k, label]) => { const b = button('', () => onPick(k), label); b.dataset.k = k; return b; }));
@@ -236,13 +244,13 @@ function seg(box, entries, current, onPick) {
 }
 function renderSide() {
   seg($('tb-seg'), Object.entries(VIEWS), view, k => { view = k; if (tab !== 'set') tab = k; render(); });
-  seg($('tb-tabs'), [['set', 'Set'], ['partners', 'Partners'], ['matchups', 'Matchups'], ['teams', 'Teams']], tab, k => {
+  seg($('tb-tabs'), [['set', 'Set'], ['partners', 'Partners'], ['matchups', 'Matchups'], ['teams', 'Teams'], ['evolve', 'Evolve']], tab, k => {
     tab = k; if (k !== 'set') view = k; render();
     const top = scrollY + document.querySelector('.tb-main').getBoundingClientRect().top - $('tb-tabs').offsetHeight - 16; // start each tab at its top
     if (scrollY > top) scrollTo({top});
   });
   $('tb').dataset.tab = tab;
-  $('tb-view').replaceChildren(...{partners: renderPartners, matchups: renderMatchups, teams: renderTeams}[view]().filter(Boolean));
+  $('tb-view').replaceChildren(...{partners: renderPartners, matchups: renderMatchups, teams: renderTeams, evolve: renderEvolve}[view]().filter(Boolean));
 }
 
 // ---- legality: one question at a time to the validator, always about the newest team ----
@@ -281,6 +289,7 @@ function renderStatus() {
   const lines = [...errors.map(t => ['bad', t]), ...todo.filter(t => !/no moves/.test(t.text) || !errors.length).map(t => ['todo', t.text])];
   $('tb-errors').hidden = !lines.length; $('tb-errors').replaceChildren(...lines.map(([c, t]) => el('li', c, t)));
   $('tb-fill').hidden = !n || n === 6; $('tb-copy').disabled = !n; $('tb-save').disabled = !n; $('tb-play').disabled = n < 6 || !verdict || errors.length > 0;
+  if (view === 'evolve') evolver?.refresh();
 }
 
 function render() { renderSlots(); renderSet(); renderSide(); renderStatus(); }

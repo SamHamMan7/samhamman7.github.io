@@ -164,7 +164,16 @@ node fetch-team-sheets.mjs sheets.json
 node build-team-data.mjs PATH_TO_POKEMON_SHOWDOWN sheets.json
 ```
 
-Tests: `node --test tests/team-builder.test.mjs`. `node preview-local.mjs` serves `web/` over `dist/` on this
+**Evolve** (the builder's last tab) tries one-slot changes: another Pokemon, another usual set, or one move. First the
+practice bot's team preview model guesses how each change does against common teams, and only the best few go on.
+Those and the current team then play the same opponents with the same seeds, bot against bot, in up to three Web
+Workers (`web/evolve.worker.js`). "Better" and "Worse" appear only when a margin that allows for looking after
+every batch and for testing several changes excludes zero (at most a 5% chance of any wrong call per run); otherwise it
+says "Not sure". The weakest changes are set aside after 120, 240 and 360 games. `web/evolve-logic.js` has the changes, opponents and margin, `web/evolve-games.js` the games,
+`web/evolve-run.js` the search and `web/team-evolve.js` the tab. Stat points alone are not tried yet, and the
+results are the bot's games, not a person's.
+
+Tests: `node --test tests/team-builder.test.mjs tests/team-evolve.test.mjs`. `node preview-local.mjs` serves `web/` over `dist/` on this
 computer without a build. It skips the lock screen, so use it only for local work.
 
 ## Who can get in (the gate)
