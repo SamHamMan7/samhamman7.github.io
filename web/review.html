@@ -1,67 +1,72 @@
 <!doctype html><html lang="en"><head><script src="/gate.js"></script><script src="./look.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0b12"><title>Game review · my site</title><link rel="icon" href="./site-icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style/battle.css"><link rel="stylesheet" href="/style/sim-types.css"><link rel="stylesheet" href="/style/font-awesome.css"><link rel="stylesheet" href="./look.css">
 <style>
-/* Replay viewer on top (Showdown screen + controls), win-chance strip, then the bot's thinking per decision. */
-/* The site's look (look.css) supplies the colours; these names map onto it. */
-:root{--card:var(--pane-bg);--card2:var(--well);--ink:var(--text);--soft:var(--muted);--good:var(--ok);--bad:var(--danger);--pill:color-mix(in srgb,var(--ok) 18%,transparent)}
-body{margin:0}
-.wrap{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left,0px)) 60px max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
-a{color:var(--accent)}
-.top{display:flex;gap:18px;font-size:17px}
-h1{font-size:24px;line-height:1.2;margin:0}
-.sub{color:var(--soft);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.chip{display:inline-block;border:1.5px solid currentColor;border-radius:99px;padding:0 10px;font-size:14px;line-height:1.6}
-.chip.win{color:var(--good)}.chip.loss{color:var(--bad)}
-.games{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
-.games button{flex:none;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+/* Win-chance line on top, the Showdown screen with its chance bar beside the decision and its options.
+   The layout follows Spreek's hogclanker game analysis; see credits.html. The colours are the site's (look.css). */
+:root{--card:var(--pane-bg);--card2:var(--well);--ink:var(--text);--soft:var(--muted);--g-best:#4c9a3c;--g-good:#7da06a;--g-inaccuracy:#d9a520;--g-mistake:#d9822b;--g-blunder:#cf4a3f;--now:#e5605c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:var(--sans)}
+.wrap{max-width:1180px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left,0px)) 60px max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+a{color:var(--link)}
+.top{display:flex;gap:18px;font-size:16px}.back{display:inline-flex;align-items:center;gap:4px}
+h1{font-size:28px;line-height:1.2;margin:0;letter-spacing:-.01em}
+h2{font-size:13px;font-weight:600;color:var(--soft);margin:0}
+.sub{color:var(--soft);margin-top:4px}
+.games{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px}
+.games button{flex:none;text-align:left;background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
 .games button[aria-current=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.player{background:var(--card2);border-radius:12px;overflow:hidden}
+.empty{color:var(--soft);padding:18px 20px;border-radius:var(--r-xl);background:var(--pane-bg)}
+.status{color:var(--soft);margin:0}progress{width:100%}
+.totals{display:flex;flex-wrap:wrap;gap:6px 26px;font-variant-numeric:tabular-nums;color:var(--soft);font-size:14px;align-items:center}
+.totals b{color:var(--ink);font-size:17px;margin-left:5px}.totals .g{display:inline-flex;align-items:center;gap:6px}
+.dot{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;color:#fff;font:800 11px/1 var(--sans);flex:none;letter-spacing:-.04em}
+.dot.best{background:var(--g-best)}.dot.good{background:var(--g-good)}.dot.inaccuracy{background:var(--g-inaccuracy)}.dot.mistake{background:var(--g-mistake)}.dot.blunder{background:var(--g-blunder)}
+.chart{background:var(--card2);border-radius:8px;overflow:hidden;touch-action:pan-y}
+.chart svg{display:block;width:100%;height:clamp(110px,18vw,190px);cursor:pointer}
+.chart svg:focus-visible,button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.chart .area{fill:var(--raised)}.chart .ln{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.chart .mid{stroke:var(--faint);stroke-dasharray:4 5;stroke-width:1;vector-effect:non-scaling-stroke}
+.chart .cur{stroke:var(--now);stroke-width:2;vector-effect:non-scaling-stroke}
+.chartbox{position:relative}.chartbox span{position:absolute;left:8px;top:50%;transform:translateY(20%);font-size:12px;color:var(--soft);pointer-events:none}
+.mk{position:absolute;width:12px;height:12px;border-radius:50%;transform:translate(-50%,-50%);border:2px solid var(--bg);pointer-events:none}
+.mk.inaccuracy{background:var(--g-inaccuracy)}.mk.mistake{background:var(--g-mistake)}.mk.blunder{background:var(--g-blunder)}.mk.now{background:var(--now);z-index:1}
+.main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr);gap:26px;align-items:start}
+.left{display:grid;gap:14px;min-width:0}
+.boardrow{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px}
+.bar{position:relative;background:#26282d;border:1px solid var(--line);border-radius:6px;overflow:hidden;font:700 12px/1 var(--sans);font-variant-numeric:tabular-nums}
+.bar i{position:absolute;left:0;right:0;bottom:0;background:#eceef1;transition:height .25s var(--ease-out)}
+.bar span{position:absolute;left:0;right:0;text-align:center}.bar .foe{top:8px;color:#eceef1;mix-blend-mode:difference}.bar .me{bottom:8px;color:#eceef1;mix-blend-mode:difference}
+.scene{position:relative;border-radius:8px;overflow:hidden;background:#000}
 .fitbox{position:relative;overflow:hidden;width:100%;height:360px}.frame{position:absolute;top:0;left:0;width:640px;height:360px}
-.sdbar{display:flex;gap:4px;flex-wrap:wrap;padding:6px}
-.sdbar button{font:600 12.5px/1.2 var(--sans);min-height:32px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--text);cursor:pointer}
-.sdbar button:hover{border-color:var(--line-strong)}
-.sdbar button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 86%,transparent);color:var(--on-accent);border-color:transparent}
-.sdbar .grp{display:flex;gap:2px;align-items:center;font:600 12px var(--sans);color:var(--soft);border:1px solid var(--line);border-radius:999px;padding:4px 4px 4px 12px}
-.sdbar .grp button{min-height:26px;padding:2px 9px;font-size:12px}
+.tag{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:5;max-width:92%;display:flex;gap:8px;align-items:center;background:rgb(18 19 22/.92);color:#fff;border-radius:8px;padding:6px 12px;font:600 13px/1.3 var(--sans);pointer-events:none}
 .hidelog{display:none}
-.chart{background:var(--card2);border-radius:12px;padding:8px 8px 4px;position:relative}
-.chart svg{display:block;width:100%;height:auto;cursor:pointer}
-.chart .ln{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round}
-.chart .mid{stroke:var(--soft);stroke-dasharray:4 5;stroke-width:1}
-.chart .cur{stroke:var(--ink);stroke-width:2}
-.chart .miss{fill:var(--card2);stroke:var(--bad);stroke-width:2.5}
-.legend{display:flex;justify-content:space-between;color:var(--soft);font-size:14px}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin-right:8px}
-.nav{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.nav button{background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:12px 4px;font:600 16px/1.2 var(--sans);cursor:pointer}
-.nav button:hover{border-color:var(--line-strong);background:color-mix(in srgb,var(--text) 12%,transparent)}
-.nav button:focus-visible,.games button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-h2{font-size:19px;margin:8px 0 0}
-.pill{display:inline-block;background:var(--card2);color:var(--soft);border-radius:99px;padding:2px 12px;font-size:14px}
-.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.stat{border-radius:var(--r-lg);padding:10px 12px}.stat b{display:block;font-size:22px}.stat span{color:var(--soft);font-size:13px}
-.card,.stat{position:relative;background:var(--pane-bg);border:1px solid var(--pane-edge);box-shadow:var(--shadow)}
-:root:is([data-finish=glass],[data-finish=clear]) :is(.card,.stat,.player,.chart){-webkit-backdrop-filter:var(--blur);backdrop-filter:blur(calc(var(--glass-blur-r)*1px)) var(--glass-tone)}
-.card{border-radius:var(--r-xl);padding:18px;display:grid;gap:10px;scroll-margin-top:12px}
-.card.now{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.card .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.k{font-size:13px;font-weight:600;color:var(--soft)}
-.big{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
-.big .play{font-size:16px;line-height:1.4}.big .play b{display:block;font-size:13px;color:var(--soft);font-weight:600}
-.big .pc{font-size:40px;font-weight:800;line-height:1;text-align:right}.big .pc small{display:block;white-space:nowrap;font-size:12px;font-weight:600;color:var(--soft)}
-.verdict{margin:0}.verdict.bad{color:var(--bad)}.verdict.good{color:var(--good)}
-.why{margin:0;color:var(--soft)}
-.tbl{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:14px;min-width:420px}
-th{font-size:12px;color:var(--soft);font-weight:600;text-align:right;padding:6px}
-th:first-child,td:first-child{text-align:left}
-td{border-top:1px solid var(--line);padding:8px 6px;text-align:right;font-variant-numeric:tabular-nums;vertical-align:top}
-tr.best td:first-child::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin:0 8px 1px 0}
-tr.you td{background:color-mix(in srgb,var(--accent) 10%,transparent)}
-.status{color:var(--soft)}
-progress{width:100%}
-.empty{color:var(--soft);padding:18px 20px;border-radius:var(--r-xl);background:var(--pane-bg);box-shadow:var(--shadow)}
-.back{display:inline-flex;align-items:center;gap:4px}
-@media(max-width:520px){.stat b{font-size:19px}.stat{padding:8px 10px}.big .pc{font-size:34px}}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ctl button{min-width:48px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--raised);color:var(--ink);font:600 15px/1 var(--sans);cursor:pointer}
+.ctl button:hover:not(:disabled){border-color:var(--line-strong)}.ctl button:disabled{opacity:.4;cursor:default}
+.ctl .play{min-width:92px}.ctl svg{display:block;margin:auto;fill:currentColor}
+.ctl .count{color:var(--soft);font-size:14px;margin-left:6px}
+.moves{max-height:330px;overflow:auto;border-top:1px solid var(--line-strong)}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{font-size:12.5px;color:var(--soft);font-weight:600;text-align:right;padding:8px 10px}
+td{border-top:1px solid var(--line);padding:9px 10px;text-align:right;font-variant-numeric:tabular-nums;vertical-align:top;line-height:1.4}
+th:first-child,td:first-child,th.l,td.l{text-align:left}
+.moves td{cursor:pointer}.moves tr:hover td{background:var(--raised)}.moves tr[aria-current=true] td{background:var(--raised)}.moves tr[aria-current=true] td:first-child{box-shadow:inset 3px 0 var(--now)}
+.moves td:first-child{width:74px}.moves td:nth-child(2){width:34px;padding-right:0}
+.right{display:grid;gap:16px;min-width:0}
+.right h3{font-size:26px;line-height:1.1;margin:0}
+.chance{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;color:var(--soft);margin:4px 0 0}
+.chance b{font-size:42px;line-height:1;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums}
+.pick{margin:6px 0 0;font-size:17px;line-height:1.45;font-weight:600}
+.pick+p{margin:4px 0 0}.verdict{display:flex;gap:8px;align-items:center;font-weight:600}.verdict span:last-child{color:var(--soft);font-weight:400}
+.v-best,.v-good{color:var(--ok)}.v-inaccuracy{color:var(--warn)}.v-mistake{color:var(--g-mistake)}.v-blunder{color:var(--danger)}
+.right thead tr{border-bottom:1px solid var(--line-strong)}.right tr.you td{font-weight:700}.right td small{color:var(--soft);font-size:13px;font-weight:400}
+.seen p{margin:6px 0 0;line-height:1.5}
+.soft{color:var(--soft)}
+.search-analysis{border-top:1px solid var(--line);padding-top:12px;font-size:14px}.search-analysis summary{cursor:pointer;font-weight:600}.search-analysis li{margin:6px 0;line-height:1.45}
+.note{font-size:13px;color:var(--soft);line-height:1.5;max-width:75ch;margin:0}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr);gap:20px}.left{display:contents}.right{order:1}.movebox{order:2}.moves{max-height:300px}.main{gap:14px}}
+@media(max-width:520px){h1{font-size:23px}.boardrow{grid-template-columns:24px minmax(0,1fr);gap:6px}.bar{font-size:11px}.ctl button{min-width:44px;padding:8px 10px}.ctl .play{min-width:76px}.chance b{font-size:36px}.tag{font-size:11.5px;bottom:4px;padding:4px 8px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 <script src="/config/config.js"></script><script src="/js/lib/jquery-2.2.4.min.js"></script><script src="/js/battle-sound.js"></script><script src="/js/lib/html-css-sanitizer-minified.js"></script><script src="/js/lib/lodash.core.js"></script>
 <script src="/data/text/en.js"></script><script src="/js/battledata.js"></script><script src="/js/oldclient/storage.js"></script><script src="/data/pokedex-mini.js"></script><script src="/data/typechart.js"></script><script src="/data/pokedex.js"></script><script src="/data/moves.js"></script><script src="/js/battle.js"></script><script src="/js/battle-tooltips.js"></script>
@@ -69,27 +74,23 @@ progress{width:100%}
 <script defer src="./glass.js"></script></head><body class="lk-ground"><main class="wrap">
 <div class="top"><a class="back" href="./#play"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Games</a><a href="./battle.html">Play Discharge</a></div>
 <div><h1 id="rv-title">Game review</h1><div class="sub" id="rv-sub">Pick a finished Champions game below.</div></div>
-<div class="games" id="rv-games" aria-label="Your recent games"></div>
+<div class="games" id="rv-games" role="group" aria-label="Your recent games"></div>
 <p class="empty" id="rv-empty" hidden>No saved games yet. Finish a Champions VGC game against Discharge and it shows up here (the last 8 are kept in this browser).</p>
-<section class="player" id="rv-player" hidden aria-label="Replay">
-  <div class="fitbox"><div class="frame" id="rv-frame"></div></div>
-  <div class="hidelog"><div class="battle-log" id="rv-log"></div></div>
-  <div class="sdbar">
-    <button type="button" id="sd-play">Play</button><button type="button" id="sd-first">First turn</button><button type="button" id="sd-prev">Last turn</button><button type="button" id="sd-next">Next turn</button><button type="button" id="sd-end">End</button><button type="button" id="sd-sides">Switch sides</button>
-    <span class="grp">Speed: <button type="button" data-speed="fast">Fast</button><button type="button" data-speed="normal" aria-pressed="true">Normal</button><button type="button" data-speed="slow">Slow</button></span>
+<section id="rv-status" hidden><p class="status" id="rv-status-text" role="status" aria-live="polite"></p><progress id="rv-progress" max="100" value="0" aria-label="Review progress"></progress></section>
+<div id="rv-body" hidden style="display:grid;gap:18px">
+<div class="totals" id="rv-totals"></div>
+<div class="chartbox"><div class="chart" id="rv-chart"></div><span>50%</span></div>
+<div class="main">
+  <div class="left">
+    <div class="boardrow">
+      <div class="bar" id="rv-bar" role="img"><i></i><span class="foe"></span><span class="me"></span></div>
+      <section class="scene" aria-label="Board at this decision"><div class="fitbox"><div class="frame" id="rv-frame"></div></div><div class="tag" id="rv-tag" hidden></div><div class="hidelog"><div class="battle-log" id="rv-log"></div></div></section>
+    </div>
+    <div class="ctl"><button type="button" id="nv-first" aria-label="First decision"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button><button type="button" id="nv-prev" aria-label="Previous decision"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M18 5v14L6 12z"/></svg></button><button type="button" id="nv-next" aria-label="Next decision"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 5v14l12-7z"/></svg></button><button type="button" id="nv-last" aria-label="End of the game"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg></button><button type="button" class="play" id="nv-play">Play</button><span class="count" id="rv-count"></span></div>
+    <div class="movebox"><h2 style="margin-bottom:6px">Moves</h2><div class="moves" id="rv-moves" tabindex="0" aria-label="All decisions"></div></div>
   </div>
-</section>
-<section id="rv-status" hidden><p class="status" id="rv-status-text" role="status" aria-live="polite"></p><progress id="rv-progress" max="100" value="0"></progress></section>
-<section id="rv-chartbox" hidden>
-  <div class="chart" id="rv-chart"></div>
-  <div class="legend"><span><i></i>Your win chance (Discharge's estimate)</span><span>tap to jump to a turn</span></div>
-</section>
-<div class="nav" id="rv-nav" hidden><button type="button" id="nv-prev">Previous turn</button><button type="button" id="nv-play">Play</button><button type="button" id="nv-next">Next turn</button><button type="button" id="nv-sides">Switch sides</button></div>
-<section id="rv-think" hidden>
-  <h2>Turn by turn</h2>
-  <p style="margin:6px 0 12px"><span class="pill">your move vs Discharge's pick</span></p>
-  <div class="summary" id="rv-stats"></div>
-  <div id="rv-cards" style="display:grid;gap:14px;margin-top:14px"></div>
-</section>
-<p class="status" style="font-size:13px">Review uses a separate search to compare moves using what you could see. Its estimates can differ from the neural practice opponent’s choices.</p>
+  <section class="right" id="rv-panel" aria-label="This decision"></section>
+</div>
+</div>
+<p class="note">Grades compare your choice with the best option Discharge’s review search found, in points of win chance: best under 1, good under 3, inaccuracy under 7, mistake under 15, blunder from there. The search only looks a short way ahead and uses what you could see at the time, so treat small gaps as a tie. It can differ from what the practice opponent plays. Left and right arrow keys step through the game.</p>
 </main><script type="module" src="./review.js"></script></body></html>

@@ -1,135 +1,198 @@
-// Game review: a Showdown replay of a finished Champions game with, for every decision,
-// what Discharge would have played in your seat. Runs on this device.
-import {appendObservedReplies, searchAnalysis} from './search-analysis.js';
+// Game review: step through a finished Champions game and compare every choice with what
+// Discharge's review search would have played in your seat. Runs on this device.
+import {searchAnalysis} from './search-analysis.js';
+import {GRADES, chanceAt, chanceNear, grade, happened, linesTo, series, totals} from './review-logic.js';
 (() => {
   const KEY = 'offline-showdown-games';
   const REVIEW_VERSION = 2;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
-  const SVG = 'http://www.w3.org/2000/svg';
-  const svg = (tag, attrs = {}) => { const x = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v); return x; };
-  const pct = v => Math.round(v) + '%';
+  const svg = (tag, attrs = {}) => { const x = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v); return x; };
+  const one = v => v.toFixed(1) + '%';
   const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v.filter(g => g && g.id && g.record) : []; } catch { return []; } };
   const save = games => { try { localStorage.setItem(KEY, JSON.stringify(games)); } catch {} };
   const species = packed => String(packed || '').split(']').map(set => { const f = set.split('|'); return f[1] || f[0]; }).filter(Boolean);
-  const SPEED = { fast: [50, 1], normal: [300, 1], slow: [500, 1000] };
+  const dot = g => { const d = el('span', 'dot ' + g.id, g.mark); d.title = g.name; d.setAttribute('role', 'img'); d.setAttribute('aria-label', g.name); return d; };
 
-  let games = load(), worker = null, current = null, steps = [], tail = [], battle = null, chartTurns = [];
+  let games = load(), worker = null, current = null, steps = [], tail = [], battle = null, at = 0, done = false, playing = 0;
 
   function listGames() {
     const list = $('rv-games'); list.replaceChildren(); $('rv-empty').hidden = games.length > 0;
     for (const g of games) {
       const b = el('button'); b.type = 'button'; b.setAttribute('aria-current', String(current?.id === g.id));
-      b.append(el('strong', '', (g.result === 'win' ? 'Win' : g.result === 'loss' ? 'Loss' : 'Game') + ' · ' + new Date(g.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })), el('br'), document.createTextNode(species(g.record.p1).slice(0, 3).join(', ') + '…'));
+      b.append(el('strong', '', (g.result === 'win' ? 'Win' : g.result === 'loss' ? 'Loss' : 'Game') + ' · ' + new Date(g.at).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})), el('br'), document.createTextNode(species(g.record.p1).slice(0, 3).join(', ') + '…'));
       b.addEventListener('click', () => open(g)); list.append(b);
     }
   }
 
-  // ---- Replay player (the Showdown client's renderer) ----
-  function fullLog() { return [...steps.flatMap(s => s.lines || []), ...tail]; }
-  function setupPlayer() {
+  // ---- The board (the Showdown client's renderer), drawn from the log up to this decision ----
+  function drawBoard() {
     if (!window.ShowdownScene) return;
-    battle = window.ShowdownScene.show($('rv-frame'), $('rv-log'), fullLog());
-    battle.seekTurn(0, true);
-    battle.subscribe(state => { $('sd-play').textContent = battle.paused ? 'Play' : 'Pause'; $('nv-play').textContent = battle.paused ? 'Play' : 'Pause'; if (state === 'turn' || state === 'atqueueend') markTurn(battle.turn); });
-    applySpeed('normal'); $('rv-player').hidden = false; $('rv-nav').hidden = false;
+    try { battle?.destroy?.(); } catch {}
+    battle = window.ShowdownScene.show($('rv-frame'), $('rv-log'), linesTo(steps, tail, at), {maxScale: 2});
   }
-  function seek(turn) { if (!battle) return; battle.seekTurn(Math.max(0, turn), true); markTurn(battle.turn); }
-  function togglePlay() { if (!battle) return; if (battle.paused || battle.atQueueEnd) { if (battle.atQueueEnd) battle.seekTurn(0, true); battle.play(); } else battle.pause(); }
-  function applySpeed(k) { if (!battle) return; [battle.messageFadeTime, battle.messageShownTime] = SPEED[k]; document.querySelectorAll('[data-speed]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.speed === k))); }
-  $('sd-play').addEventListener('click', togglePlay); $('nv-play').addEventListener('click', togglePlay);
-  $('sd-first').addEventListener('click', () => seek(0)); $('sd-end').addEventListener('click', () => battle && (battle.seekTurn(Infinity, true), markTurn(battle.turn)));
-  for (const id of ['sd-prev', 'nv-prev']) $(id).addEventListener('click', () => battle && seek(battle.turn - 1));
-  for (const id of ['sd-next', 'nv-next']) $(id).addEventListener('click', () => battle && seek(battle.turn + 1));
-  for (const id of ['sd-sides', 'nv-sides']) $(id).addEventListener('click', () => battle?.switchViewpoint());
-  document.querySelectorAll('[data-speed]').forEach(b => b.addEventListener('click', () => applySpeed(b.dataset.speed)));
-
-  function markTurn(turn) {
-    document.querySelectorAll('.card').forEach(c => c.classList.toggle('now', +c.dataset.turn === turn));
-    const cur = $('rv-chart').querySelector('.cur'); if (cur && chartTurns.length) { const i = chartTurns.findIndex(t => t >= turn); const x = cur._x(i < 0 ? chartTurns.length - 1 : i); cur.setAttribute('x1', x); cur.setAttribute('x2', x); }
+  function stop() { playing++; $('nv-play').textContent = 'Play'; $('nv-play').setAttribute('aria-pressed', 'false'); }
+  // Plays the turn that followed this decision, then goes on with the next one.
+  function play() {
+    if (at >= steps.length) go(0);
+    const run = ++playing; $('nv-play').textContent = 'Pause'; $('nv-play').setAttribute('aria-pressed', 'true');
+    const next = () => {
+      if (run !== playing) return;
+      if (at >= steps.length || (at === steps.length - 1 && !done)) return stop();
+      const lines = at + 1 < steps.length ? steps[at + 1].lines ?? [] : tail;
+      $('rv-tag').hidden = true;
+      window.ShowdownScene.play(battle, lines, () => { if (run !== playing) return; go(at + 1, {keepBoard: true, keepPlaying: true}); setTimeout(next, 900); });
+    };
+    next();
   }
 
-  // ---- Win-chance strip ----
+  // ---- Win-chance line ----
+  const W = 1000, H = 100, PAD = 4;
+  const last = () => steps.length - 1 + (done ? 1 : 0);
+  const x = i => PAD + (W - 2 * PAD) * (last() > 0 ? i / last() : 0), y = v => PAD + (H - 2 * PAD) * (1 - v / 100);
   function chart() {
-    const moves = steps.filter(s => s.kind === 'move' && s.yours.chance !== undefined), host = $('rv-chart'); host.replaceChildren();
-    $('rv-chartbox').hidden = moves.length < 2; if (moves.length < 2) return;
-    chartTurns = moves.map(s => s.turn);
-    const W = 600, H = 90, P = 8, x = i => P + (W - 2 * P) * i / (moves.length - 1), y = v => P + (H - 2 * P) * (1 - v / 100);
-    const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Your win chance after each decision; tap to jump to that turn' });
-    root.append(svg('line', { class: 'mid', x1: P, x2: W - P, y1: y(50), y2: y(50) }));
-    root.append(Object.assign(svg('path', { class: 'ln', d: moves.map((s, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(s.yours.chance).toFixed(1)}`).join(' ') })));
-    moves.forEach((s, i) => { if (s.loss >= 10) root.append(svg('circle', { class: 'miss', cx: x(i), cy: y(s.yours.chance), r: 5 })); });
-    const cur = svg('line', { class: 'cur', x1: x(0), x2: x(0), y1: 2, y2: H - 2 }); cur._x = x; root.append(cur);
-    root.addEventListener('click', e => { const r = root.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width * W, i = Math.max(0, Math.min(moves.length - 1, Math.round((fx - P) / (W - 2 * P) * (moves.length - 1)))); seek(moves[i].turn - 1); $('card-' + moves[i].n)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+    const host = $('rv-chart'), pts = series(steps, done ? current.result : '').filter(p => p.value !== null); host.replaceChildren();
+    host.parentElement.querySelectorAll('.mk').forEach(m => m.remove());
+    host.parentElement.hidden = pts.length < 2; if (pts.length < 2) return;
+    const line = pts.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)} ${y(p.value).toFixed(1)}`).join(' ');
+    const root = svg('svg', {viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `Your win chance through the game, from ${Math.round(pts[0].value)}% to ${Math.round(pts.at(-1).value)}%`});
+    root.append(svg('path', {class: 'area', d: `${line} L${x(pts.at(-1).i)} ${H} L${x(pts[0].i)} ${H}Z`}), svg('line', {class: 'mid', x1: 0, x2: W, y1: y(50), y2: y(50)}), svg('path', {class: 'ln', d: line}), svg('line', {class: 'cur', y1: 0, y2: H}));
+    let held = false;
+    const pick = e => { const r = root.getBoundingClientRect(); go(Math.round(((e.clientX - r.left) / r.width * W - PAD) / (W - 2 * PAD) * last())); };
+    root.addEventListener('pointerdown', e => { held = true; try { root.setPointerCapture(e.pointerId); } catch {} pick(e); });
+    root.addEventListener('pointermove', e => { if (held) pick(e); });
+    for (const end of ['pointerup', 'pointercancel']) root.addEventListener(end, () => { held = false; });
     host.append(root);
+    for (const p of pts) if (p.grade && ['inaccuracy', 'mistake', 'blunder'].includes(p.grade.id)) host.parentElement.append(marker(p.i, p.value, p.grade.id));
+    markChart();
+  }
+  function marker(i, v, cls) { const m = el('i', 'mk ' + cls); m.style.left = x(i) / W * 100 + '%'; m.style.top = y(v) / H * 100 + '%'; return m; }
+  function valueAt(i) { return i >= steps.length ? (current.result === 'win' ? 100 : current.result === 'loss' ? 0 : chanceNear(steps, i)) : chanceNear(steps, i); }
+  function markChart() {
+    const cur = $('rv-chart').querySelector('.cur'); if (!cur) return;
+    cur.setAttribute('x1', x(at)); cur.setAttribute('x2', x(at));
+    const box = $('rv-chart').parentElement; box.querySelector('.mk.now')?.remove();
+    const v = valueAt(at); if (v !== null) box.append(marker(at, v, 'now'));
   }
 
-  // ---- The bot's thinking per decision ----
-  function card(s) {
-    const box = el('section', 'card'); box.id = 'card-' + s.n; box.dataset.turn = s.kind === 'preview' ? 0 : s.turn;
-    const hd = el('div', 'hd'); hd.append(el('span', 'k', s.kind === 'preview' ? 'Team preview' : s.kind === 'replace' ? `Turn ${s.turn} · replacement` : `Turn ${s.turn}`));
-    const jump = el('button', 'pill', 'show on board'); jump.type = 'button'; jump.style.border = '0'; jump.style.cursor = 'pointer'; jump.addEventListener('click', () => { seek(s.kind === 'preview' ? 0 : s.turn - 1); $('rv-player').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-    hd.append(jump); box.append(hd);
-    const big = el('div', 'big'), play = el('div', 'play'); play.append(el('b', '', 'You played'), document.createTextNode(s.yours.label || '—'));
-    if (s.bot && !s.same) { play.append(el('b', '', 'Discharge would play'), document.createTextNode(s.bot.label)); play.lastChild.previousSibling.style.marginTop = '8px'; }
-    const pc = el('div', 'pc'); if (s.bot?.chance !== undefined) { pc.append(el('small', '', 'Win chance'), document.createTextNode(pct(s.yours.chance ?? s.bot.chance))); }
-    big.append(play, pc); box.append(big);
-    let verdict = '', cls = '';
-    if (s.error) verdict = s.midTurn ? 'A switch in the middle of a turn: no comparison here.' : 'Discharge could not analyse this decision.';
-    else if (s.kind === 'preview') verdict = s.same ? 'Same four and leads as Discharge.' : s.sameFour ? 'Same four as Discharge, different leads (first two listed lead).' : 'Discharge would bring a different four (first two listed lead).';
-    else if (s.same) { verdict = 'Same choice as Discharge.'; cls = 'good'; }
-    else if (s.loss >= 10) { verdict = `Cost about ${Math.round(s.loss)} points of win chance (best was ${pct(s.bot.chance)}).`; cls = 'bad'; }
-    else if (s.loss >= 3) verdict = `A little worse than Discharge's choice (about ${Math.round(s.loss)} points).`;
-    else if (s.loss !== undefined) { verdict = 'About as good as Discharge\'s choice.'; cls = 'good'; }
-    if (verdict) box.append(el('p', 'verdict ' + cls, verdict));
-    if (s.replies?.length) box.append(searchAnalysis(s));
-    if (s.rows?.length && s.kind === 'move') {
-      const wrap = el('div', 'tbl'), t = el('table'), hr = el('tr'); hr.append(el('th', '', 'Option'), el('th', '', 'Plays it'), el('th', '', 'Win chance')); t.append(Object.assign(el('thead'), {}).appendChild(hr).parentNode);
-      const best = Math.max(...s.rows.map(r => r.chance)), tb = el('tbody');
-      for (const r of s.rows) { const tr = el('tr', (r.chance === best ? 'best ' : '') + (r.you ? 'you' : '')); tr.append(el('td', '', r.label + (r.you ? ' (yours)' : '')), el('td', '', pct(r.share)), el('td', '', pct(r.chance))); tb.append(tr); }
-      t.append(tb); wrap.append(t); box.append(wrap);
+  // ---- Totals and the list of decisions ----
+  function summary() {
+    const t = totals(steps), box = $('rv-totals'); box.replaceChildren(); if (!t.n) return;
+    const item = (name, value, g) => { const d = el('span', 'g'); if (g) d.append(dot(g)); d.append(document.createTextNode(name), el('b', '', value)); box.append(d); };
+    item('Accuracy', t.accuracy.toFixed(1)); item('Average loss', t.lost.toFixed(1));
+    const plural = {best: 'Best', good: 'Good', inaccuracy: 'Inaccuracies', mistake: 'Mistakes', blunder: 'Blunders'};
+    for (const g of GRADES) item(plural[g.id], String(t.count[g.id]), g);
+  }
+  const when = s => s.kind === 'preview' ? 'Preview' : String(s.turn);
+  function moves() {
+    const table = el('table'), head = el('tr'), body = el('tbody');
+    head.append(el('th', '', 'Turn'), el('th'), el('th', 'l', 'Your choice'), el('th', '', 'Your chance'));
+    const thead = el('thead'); thead.append(head);
+    steps.forEach((s, i) => {
+      const tr = el('tr'), g = grade(s), mark = el('td'), v = chanceAt(s); if (g) mark.append(dot(g));
+      tr.append(el('td', '', when(s)), mark, el('td', 'l', s.yours.label || '–'), el('td', '', v === null ? '' : Math.round(v) + '%'));
+      tr.addEventListener('click', () => go(i)); body.append(tr);
+    });
+    table.append(thead, body); $('rv-moves').replaceChildren(table);
+  }
+
+  // ---- The decision ----
+  function verdictOf(s) {
+    if (s.error) return s.midTurn ? 'A switch in the middle of a turn: no comparison here.' : 'Discharge could not analyse this decision.';
+    if (s.kind === 'preview') return s.same ? 'Same four and leads as Discharge.' : s.sameFour ? 'Same four as Discharge, with other leads. The first two listed lead.' : 'Discharge would bring a different four. The first two listed lead.';
+    if (s.kind === 'replace') return s.same ? 'Same replacement as Discharge.' : 'Discharge would send in something else.';
+    return '';
+  }
+  function panel() {
+    const box = $('rv-panel'); box.replaceChildren();
+    if (at >= steps.length) {
+      const d = el('div'); d.append(el('h3', '', current.result === 'win' ? 'You won' : current.result === 'loss' ? 'Discharge won' : 'End of the game'));
+      const worst = steps.map((s, i) => ({s, i})).filter(o => grade(o.s) && o.s.loss >= 3).sort((a, b) => b.s.loss - a.s.loss).slice(0, 3);
+      box.append(d); if (!worst.length) { d.append(el('p', 'soft', 'No choice cost you 3 points or more by Discharge’s estimate.')); return; }
+      const t = el('table'), tb = el('tbody'); d.append(el('p', 'soft', 'Your costliest choices:'));
+      for (const {s, i} of worst) { const tr = el('tr'), c = el('td'), b = el('button', '', 'Turn ' + s.turn); b.type = 'button'; b.className = 'linkish'; Object.assign(b.style, {background: 'none', border: 0, padding: 0, color: 'var(--link)', font: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap'}); b.addEventListener('click', () => go(i)); c.append(b); tr.append(c, el('td', 'l', s.yours.label), el('td', '', '−' + s.loss.toFixed(1))); tb.append(tr); }
+      t.append(tb); box.append(t); return;
     }
-    return box;
-  }
-
-  function summary(done) {
-    const moves = steps.filter(s => s.kind === 'move' && s.yours.chance !== undefined), box = $('rv-stats'); box.replaceChildren();
-    if (!moves.length) return;
-    const same = moves.filter(s => s.same || s.loss < 3).length, lost = moves.reduce((a, s) => a + (s.loss || 0), 0) / moves.length, worst = [...moves].sort((a, b) => (b.loss || 0) - (a.loss || 0))[0];
-    const stat = (b, t) => { const d = el('div', 'stat'); d.append(el('b', '', b), el('span', '', t)); box.append(d); };
-    stat(`${same}/${moves.length}`, 'turns as good as Discharge'); stat(`${lost.toFixed(1)}`, 'points lost per turn'); stat(worst && worst.loss >= 3 ? `T${worst.turn}` : '–', worst && worst.loss >= 3 ? `costliest turn (−${Math.round(worst.loss)})` : 'no costly turn');
-  }
-
-  function render(done) {
-    summary(done); chart();
-    const host = $('rv-cards'); while (host.children.length < steps.length) host.append(card(steps[host.children.length]));
-    if (done) {
-      for (const [index, step] of steps.entries()) {
-        const panel = host.children[index].querySelector('.search-analysis');
-        if (!panel || panel.dataset.outcome === 'shown') continue;
-        const continuation = [...steps.slice(index + 1).flatMap(s => s.lines ?? []), ...tail];
-        appendObservedReplies(panel, continuation, 'p2', step.turn);
-        panel.dataset.outcome = 'shown';
+    const s = steps[at], g = grade(s), v = chanceAt(s), head = el('div');
+    head.append(el('h3', '', s.kind === 'preview' ? 'Team preview' : s.kind === 'replace' ? `Turn ${s.turn}, replacement` : `Turn ${s.turn}`));
+    if (v !== null) { const c = el('p', 'chance'); c.append(el('b', '', one(v)), document.createTextNode('your chance to win, by Discharge’s estimate')); head.append(c); }
+    box.append(head);
+    const yours = el('div'); yours.append(el('h2', '', 'Your choice'), el('p', 'pick', s.yours.label || '–'));
+    if (g) { const p = el('p', 'verdict v-' + g.id); p.append(dot(g), el('span', '', g.name)); if (!s.same && s.loss >= 1) p.append(el('span', '', `−${s.loss.toFixed(1)} points`)); yours.append(p); }
+    const words = verdictOf(s); if (words) yours.append(el('p', 'soft', words));
+    if (s.bot?.label && !s.same) { const p = el('p', 'soft'); p.append(document.createTextNode('Discharge: '), el('span', '', s.bot.label)); yours.append(p); }
+    box.append(yours);
+    if (s.rows?.length) {
+      const t = el('table'), th = el('thead'), hr = el('tr'), tb = el('tbody'), graded = s.kind === 'move';
+      hr.append(el('th', '', 'Your options')); if (graded) hr.append(el('th', '', 'Your chance')); hr.append(el('th', '', 'Bot plays')); th.append(hr);
+      for (const r of s.rows) {
+        const tr = el('tr', r.you ? 'you' : ''), name = el('td', '', r.label);
+        if (graded && r.label === s.bot?.label) name.append(el('small', '', ' · best found'));
+        tr.append(name); if (graded) tr.append(el('td', '', one(r.chance))); tr.append(el('td', '', one(r.share))); tb.append(tr);
+      }
+      t.append(th, tb); box.append(t);
+    }
+    if (done || at + 1 < steps.length) {
+      const seen = happened(steps, tail, at);
+      if (seen.you.length || seen.foe.length) {
+        const d = el('div', 'seen'); d.append(el('h2', '', 'What happened'));
+        if (seen.you.length) d.append(el('p', '', 'You: ' + seen.you.join(', '))); if (seen.foe.length) d.append(el('p', '', 'Opponent: ' + seen.foe.join(', '))); box.append(d);
       }
     }
-    $('rv-think').hidden = steps.length === 0;
-    if (done && !battle) setupPlayer();
+    if (s.replies?.length) box.append(searchAnalysis(s));
+  }
+  function bar() {
+    const v = valueAt(at), b = $('rv-bar'); b.style.visibility = v === null ? 'hidden' : ''; if (v === null) return;
+    const me = Math.round(v); b.querySelector('i').style.height = v + '%'; b.querySelector('.me').textContent = me; b.querySelector('.foe').textContent = 100 - me;
+    b.setAttribute('aria-label', `Your win chance ${me}%`);
+  }
+  function tag() {
+    const s = steps[at], g = s && grade(s), t = $('rv-tag'); t.hidden = !g; if (!g) return;
+    t.replaceChildren(dot(g), el('span', '', s.same || s.loss < 1 ? g.name : `${g.name}  −${s.loss.toFixed(1)}`));
+  }
+
+  function go(i, {keepBoard = false, keepPlaying = false} = {}) {
+    if (!steps.length) return;
+    if (!keepPlaying) stop();
+    const n = Math.max(0, Math.min(last(), i)), moved = n !== at; at = n;
+    if (!keepBoard && (moved || !battle || keepBoard === null)) drawBoard();
+    controls(); panel(); bar(); tag(); markChart();
+    $('rv-moves').querySelectorAll('tbody tr').forEach((tr, k) => { tr.setAttribute('aria-current', String(k === at)); if (k === at) { const box = $('rv-moves'), top = tr.offsetTop, low = top + tr.offsetHeight; if (top < box.scrollTop + 36) box.scrollTop = top - 36; else if (low > box.scrollTop + box.clientHeight) box.scrollTop = low - box.clientHeight; } });
+  }
+  function controls() {
+    $('nv-first').disabled = $('nv-prev').disabled = at <= 0; $('nv-next').disabled = $('nv-last').disabled = at >= last();
+    $('rv-count').textContent = at >= steps.length ? 'End of the game' : `Decision ${at + 1} of ${steps.length}`;
+  }
+  $('nv-first').addEventListener('click', () => go(0)); $('nv-last').addEventListener('click', () => go(last()));
+  $('nv-prev').addEventListener('click', () => go(at - 1)); $('nv-next').addEventListener('click', () => go(at + 1));
+  $('nv-play').addEventListener('click', () => { if ($('nv-play').getAttribute('aria-pressed') === 'true') { stop(); drawBoard(); tag(); } else play(); });
+  addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || !steps.length || e.target.closest?.('input,textarea,select')) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); go(at - 1); } else if (e.key === 'ArrowRight') { e.preventDefault(); go(at + 1); }
+  });
+
+  // A new step arrived, or the review is complete.
+  function render() {
+    $('rv-body').hidden = !steps.length; if (!steps.length) return;
+    summary(); chart(); moves();
+    if (!battle) go(at); else go(at, {keepBoard: true, keepPlaying: true});
   }
 
   function open(g) {
-    worker?.terminate(); worker = null; current = g; steps = []; tail = []; battle = null; $('rv-cards').replaceChildren(); $('rv-player').hidden = true; $('rv-nav').hidden = true; $('rv-chartbox').hidden = true; listGames();
-    const opp = 'Discharge'; $('rv-title').textContent = `You vs ${opp}`;
-    $('rv-sub').replaceChildren(document.createTextNode(g.result === 'win' ? 'You won' : g.result === 'loss' ? `${opp} won` : 'Finished'), el('span', 'chip ' + (g.result === 'win' ? 'win' : 'loss'), g.result === 'win' ? 'you won' : 'bot won'));
+    worker?.terminate(); worker = null; stop(); current = g; steps = []; tail = []; at = 0; done = false;
+    try { battle?.destroy?.(); } catch {} battle = null; $('rv-body').hidden = true; listGames();
+    $('rv-title').textContent = 'You vs Discharge';
+    $('rv-sub').textContent = (g.result === 'win' ? 'You won' : g.result === 'loss' ? 'Discharge won' : 'Finished') + ' · ' + new Date(g.at).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
     try { history.replaceState(null, '', '?game=' + encodeURIComponent(g.id)); } catch {}
-    if (g.review?.version === REVIEW_VERSION && g.review.steps?.length) { steps = g.review.steps; tail = g.review.tail || []; $('rv-status').hidden = true; render(true); return; }
-    const status = $('rv-status'), text = $('rv-status-text'), bar = $('rv-progress'); status.hidden = false; bar.value = 0; text.textContent = 'Loading Discharge…';
+    if (g.review?.version === REVIEW_VERSION && g.review.steps?.length) { steps = g.review.steps; tail = g.review.tail || []; done = true; $('rv-status').hidden = true; render(); return; }
+    const status = $('rv-status'), text = $('rv-status-text'), progress = $('rv-progress'); status.hidden = false; progress.value = 0; text.textContent = 'Loading Discharge…';
     const fail = m => { text.textContent = m; worker?.terminate(); worker = null; };
-    worker = new Worker(new URL('./champions.worker.js', location.href), { type: 'module' });
+    worker = new Worker(new URL('./champions.worker.js', location.href), {type: 'module'});
     worker.onerror = e => fail('The review could not run: ' + (e.message || 'the bot failed to load') + '.');
-    worker.onmessage = ({ data }) => {
-      if (data.type === 'ready') { text.textContent = 'Replaying the game…'; worker.postMessage({ type: 'review', record: g.record }); }
-      else if (data.type === 'review-step') { steps.push(data.step); bar.value = 100 * data.step.n / Math.max(1, data.step.of); text.textContent = `Discharge is looking at decision ${data.step.n} of ${data.step.of}…`; render(false); }
-      else if (data.type === 'review-done') { status.hidden = true; tail = data.lines || []; worker.terminate(); worker = null; g.review = { version: REVIEW_VERSION, steps, tail, at: Date.now() }; save(games); render(true); }
+    worker.onmessage = ({data}) => {
+      if (data.type === 'ready') { text.textContent = 'Replaying the game…'; worker.postMessage({type: 'review', record: g.record}); }
+      else if (data.type === 'review-step') { steps.push(data.step); progress.value = 100 * data.step.n / Math.max(1, data.step.of); text.textContent = `Discharge is looking at decision ${data.step.n} of ${data.step.of}. You can already step through the ones it has finished.`; render(); }
+      else if (data.type === 'review-done') { status.hidden = true; tail = data.lines || []; done = true; worker.terminate(); worker = null; g.review = {version: REVIEW_VERSION, steps, tail, at: Date.now()}; save(games); render(); }
       else if (data.type === 'review-error' || data.type === 'error') fail('The review stopped: ' + data.message);
     };
   }
@@ -137,5 +200,5 @@ import {appendObservedReplies, searchAnalysis} from './search-analysis.js';
   listGames();
   const wanted = new URLSearchParams(location.search).get('game'), first = games.find(g => g.id === wanted) || games[0];
   if (first) open(first);
-  Object.defineProperty(window, 'gameReview', { value: { state: () => ({ games: games.length, current: current?.id || null, steps: steps.length, running: !!worker, player: !!battle, turn: battle?.turn }) } });
+  Object.defineProperty(window, 'gameReview', {value: {state: () => ({games: games.length, current: current?.id || null, steps: steps.length, running: !!worker, player: !!battle, at, turn: battle?.turn})}});
 })();
