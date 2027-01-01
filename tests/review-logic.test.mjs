@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {rankedReviewRows} from '../web/openvgc/analysis.js';
 import {chanceAt, chanceNear, grade, happened, linesTo, luck, planGrid, retries, series, totals} from '../web/review-logic.js';
 
 const move = (loss, best = 60, extra = {}) => ({kind: 'move', turn: 1, same: loss === 0, loss, yours: {label: 'a', chance: best - loss}, bot: {label: 'b', chance: best}, lines: [], ...extra});
@@ -52,4 +53,28 @@ test('mistakes come back as puzzles with one best answer and no order that gives
   const rows = ['a', 'b', 'c', 'd'].map((label, i) => ({label, chance: 60 - i * 6, you: i === 2})), steps = [move(0), {...move(12), net: true, rows}, {...move(1), net: true, rows}], q = retries(steps);
   assert.equal(q.length, 1); assert.equal(q[0].i, 1); assert.equal(q[0].options.length, 4); assert.equal(q[0].options.filter(o => o.loss === 0).length, 1); assert.equal(q[0].options.find(o => o.you).loss, 12);
   const first = new Set(Array.from({length: 24}, (_, i) => retries([...Array(i).fill(move(0)), {...move(12), net: true, rows}])[0].options[0].label)); assert.ok(first.size > 1);
+});
+
+
+test('review verdict, plan grid and retry use the same resampled comparison set', () => {
+  const options = [
+    {command: 'a', p: .4, sure: true},
+    {command: 'b', p: .3, sure: true},
+    {command: 'c', p: .2, sure: true},
+    {command: 'd', p: .1, sure: false},
+  ], replies = [{p: .6}, {p: .4}], grid = [[.60, .60], [.54, .54], [.52, .52], [.66, .66]];
+  const ranked = rankedReviewRows(options, grid, replies);
+  assert.deepEqual(ranked.map(r => r.command), ['a', 'b', 'c']);
+  const pct = v => Math.round(v * 1000) / 10;
+  const step = {...move(6, 60), net: true, yours: {label: 'b', chance: 54}, bot: {label: 'a', chance: 60},
+    rows: ranked.map(x => ({label: x.command, chance: pct(x.win), share: pct(x.p), you: x.command === 'b', grid: x.grid.map(pct)})),
+    replies: [{label: 'r1', share: 60}, {label: 'r2', share: 40}]};
+  assert.equal(grade(step).id, 'inaccuracy');
+  assert.deepEqual(planGrid(step).plans.map(p => p.label), ['a', 'b']);
+  const q = retries([step])[0];
+  assert.equal(q.options.find(o => o.label === 'a').loss, 0);
+  assert.equal(q.options.find(o => o.you).loss, step.loss);
+  assert.ok(!q.options.some(o => o.label === 'd'));
+  // No resampling occurred (e.g. only one legal option or again=0).
+  assert.deepEqual(rankedReviewRows(options.map(x => ({...x, sure: false})), grid, replies).map(r => r.command), ['d', 'a', 'b', 'c']);
 });
