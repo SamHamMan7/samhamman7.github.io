@@ -4,7 +4,7 @@ import {likelyReplies, searchAnalysis} from './search-analysis.js';
 import {GRADES, chanceAt, chanceNear, grade, happened, linesTo, luck, planGrid, retries, series, totals, worst} from './review-logic.js';
 (() => {
   const KEY = 'offline-showdown-games';
-  const REVIEW_VERSION = 6;
+  const REVIEW_VERSION = 7;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
   const svg = (tag, attrs = {}) => { const x = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v); return x; };
@@ -167,7 +167,7 @@ import {GRADES, chanceAt, chanceNear, grade, happened, linesTo, luck, planGrid, 
     if (s.rows?.length) {
       const t = el('table'), th = el('thead'), hr = el('tr'), tb = el('tbody'), graded = s.net || s.kind === 'move';
       const shares = s.rows.some(r => Number.isFinite(r.share));
-      hr.append(el('th', '', s.kind === 'preview' ? 'Bring (first two lead)' : 'Your options')); if (graded) hr.append(el('th', '', s.net && s.kind !== 'preview' ? 'Chance after it' : 'Your chance')); if (shares) hr.append(el('th', '', 'Bot plays')); th.append(hr);
+      hr.append(el('th', '', s.kind === 'preview' ? 'Bring (first two lead)' : s.net ? 'Compared options' : 'Your options')); if (graded) hr.append(el('th', '', s.net && s.kind !== 'preview' ? 'Chance after it' : 'Your chance')); if (shares) hr.append(el('th', '', 'Bot plays')); th.append(hr);
       for (const r of s.rows) {
         const tr = el('tr', r.you ? 'you' : ''), name = el('td', '', r.label);
         if (graded && r.label === s.bot?.label) name.append(el('small', '', ' · best found'));
