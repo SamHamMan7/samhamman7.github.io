@@ -9,6 +9,15 @@ import {chooseBring, valueProbs, OUTCOME_SEQ, VALUE_BRING_TEMP} from './preview.
 
 export const SETTINGS = {own: 6, foe: 5, seeds: 2, again: 4};
 
+/** Only compare rows that went through the same roll-out stage. A screened-out
+ * option may have a higher noisy initial estimate than the resampled winner. */
+export function rankedReviewRows(options, grid, replies) {
+  const resampled = options.some(x => x.sure);
+  return options.map((x, i) => ({command: x.command, p: x.p, sure: !!x.sure, grid: grid[i], win: weigh(grid[i], replies)}))
+    .filter(x => x.win !== null && (!resampled || x.sure))
+    .sort((a, b) => b.win - a.win || b.p - a.p);
+}
+
 /** models: {ve, net, bringNet, ort} (practice.js loadModels); sim: {Battle}; legal(request) -> [{command}]. */
 export class Analyst {
   constructor({sim, dex, models, legal, record, settings = {}}) {
@@ -64,7 +73,7 @@ export class Analyst {
       lead.forEach((i, k) => { grid[i] = grid[i].map((v, j) => v === null || more[k][j] === null ? v ?? more[k][j] : (v * n + more[k][j] * m) / (n + m)); });
       lead.forEach(i => { options[i].sure = true; });
     }
-    const rows = options.map((x, i) => ({command: x.command, p: x.p, sure: !!x.sure, grid: grid[i], win: weigh(grid[i], replies)})).filter(x => x.win !== null).sort((a, b) => b.sure - a.sure || b.win - a.win || b.p - a.p);
+    const rows = rankedReviewRows(options, grid, replies);
     return {win: Math.min(1, Math.max(0, ((foe.value === null ? own.value : (own.value - foe.value) / 2) + 1) / 2)), rows, replies: theirs ? replies : [], policy: own.rows, foePolicy: foe.rows, request: req, foeRequest: theirs};
   }
 }
