@@ -199,7 +199,7 @@ effects, type exact HP to set up a position, see its move chances, and go back a
 
 **Game review.** `web/openvgc/analysis.js` replays the record and asks the practice network for both sides' move chances. Each of your
 options is played out one turn in the simulator (`web/openvgc/lookahead.js`) against the likely replies and scored by the network,
-averaged over both seats. On 310 decisions from 35 bot games its first guess at the reply was the move played 89% of the time; the old
+averaged over both seats. It screens options with two seeds, then resamples the leaders and the played option; only that final comparison set is used for grades, the plan grid and retries. On 310 decisions from 35 bot games its first guess at the reply was the move played 89% of the time; the old
 search managed 24%. Win-chance accuracy was about the same (Brier 0.18). To rebuild `web/champions.worker.js`, see openvgc/README.md, step 4.
 
 Tests: `node --test tests/team-builder.test.mjs tests/team-evolve.test.mjs`. `node preview-local.mjs` serves `web/` over `dist/` on this
