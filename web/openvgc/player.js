@@ -18,6 +18,7 @@ import { RequestMasks, PASS_ACTION, SLOT_ACTIONS, teamChoice } from './requests.
 import { handedSheet, playableSheet, unpackTeam, sheetSignature, requestSignature } from './sheets.js';
 import { chooseBring, VALUE_BRING_TEMP } from './preview.js';
 import { selectActions, bitsOf, gimmickCodes, slotAMask, slotBMask, gimmickAt } from './policy-glue.js';
+import { clicks } from './skill.js';
 import { MOVE_IS_STATUS } from './dex-tables.js';
 
 export const BRIDGE_SETTINGS = Object.freeze({ temperature: 1.0, minP: 0.05, closer: 0.9, valueBringTemp: VALUE_BRING_TEMP });
@@ -68,7 +69,7 @@ export function randomActions(maskBits, codesIn, minSwitches, rng = Math.random)
 export class OpenVGCPlayer {
   constructor({ ve, net, bringNet = null, side, format = DEFAULT_FORMAT, room = null, baseStats = null, ownSheet = null, rng = Math.random,
     temperature = BRIDGE_SETTINGS.temperature, minP = BRIDGE_SETTINGS.minP, closer = BRIDGE_SETTINGS.closer,
-    valueBringTemp = BRIDGE_SETTINGS.valueBringTemp, forceBring = null, log = () => {} }) {
+    valueBringTemp = BRIDGE_SETTINGS.valueBringTemp, skill = null, dex = null, forceBring = null, log = () => {} }) {
     this.ve = ve;
     this.net = net;
     this.bringNet = bringNet;
@@ -79,6 +80,8 @@ export class OpenVGCPlayer {
     this.engine_fmt = CLOSED_SHEET_FORMATS.has(fmt) || SV_FORMATS.has(fmt) ? fmt : null;
     this.baseStats = baseStats;
     this.rng = rng;
+    this.skill = skill;
+    this.dex = dex;
     this.opts = { temperature, minP, closer, rng };
     this.valueBringTemp = valueBringTemp;
     this.forceBring = forceBring;
@@ -269,7 +272,7 @@ export class OpenVGCPlayer {
     } else {
       const ctx = this._play_context(req) || {};
       inputs = { ...this._known_abilities(obs), bring: [...this.bring] };
-      const r = await selectActions(this.net, inputs, masks.actions, masks.gimmick_codes(), masks.min_switches, ctx, this.opts);
+      const r = await selectActions(this.net, inputs, masks.actions, masks.gimmick_codes(), masks.min_switches, ctx, this.skill?.slips ? { ...this.opts, closer: null, minP: 0, slips: this.skill.slips, habits: clicks({ request: req, masks, tracker: this.tracker, dex: this.dex, rating: this.skill.rating, loose: this.skill.loose ?? 0 }) } : this.opts);
       actions = r.actions;
       explain = r.explain;
     }

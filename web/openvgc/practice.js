@@ -63,11 +63,17 @@ export async function loadModels(runtime){
   return {ve,net,bringNet,ort};
 }
 let ready;
-export async function practicePlayer({baseStats,rng,side='p2'},preloaded){
-  const models=preloaded??await (ready??=loadModels().catch(error=>{ready=null;throw error;}));
-  const player=new OpenVGCPlayer({...models,baseStats,rng,side});
+export const sharedModels=()=>ready??=loadModels().catch(error=>{ready=null;throw error;});
+let guesses;
+// Public tournament usage, for guessing what closed sheets hide. Without it the bot simply doesn't look ahead.
+const loadPredictor=()=>guesses??=(async()=>{const {createPredictor}=await import('../predict-sets.js');return createPredictor(JSON.parse(new TextDecoder().decode(await bytes('../../team-data.json'))));})().catch(error=>{guesses=null;throw error;});
+// battle(): the running simulator battle. The bot copies it and guesses all it was not shown before looking ahead.
+export async function practicePlayer({baseStats,rng,side='p2',skill=null,dex=null,look=0,battle=null,legalFor=null,open=false},preloaded){
+  const models=preloaded??await sharedModels();
+  const thinker=look>0&&battle?await Promise.all([import('./lookahead.js'),loadPredictor()]).then(([m,predictor])=>({m,predictor,at:null})).catch(()=>null):null, seen=[];
+  const player=new OpenVGCPlayer({...models,baseStats,rng,side,skill,dex,...(skill?.slips?{valueBringTemp:.25+skill.slips*1.75}:{})});
   return {
-    receive(chunk){player.receive(chunk);},
+    receive(chunk){player.receive(chunk);if(thinker){seen.push(chunk);}},
     async choose(request,legal,open){
       if(request.teamPreview && open!==!!player.ots) throw Error('The practice sheets are out of sync.');
       if(request.side?.id!==side || player.request?.side?.id!==side) throw Error('Unexpected side');
@@ -75,6 +81,13 @@ export async function practicePlayer({baseStats,rng,side='p2'},preloaded){
       if(!result?.choice||result.random) throw Error('The practice model could not read this position.');
       const command=asCommand(result.choice,request);
       if(!legal.some(j=>j.command===command))throw Error('Invalid practice model choice: '+command);
+      if(!thinker||request.teamPreview||legal.length<2||rng()>=look)return command;
+      try{
+        const b=battle(),t=thinker.at??=new thinker.m.Thinker({battle:b,player,side,models,dex,legal:legalFor,predictor:thinker.predictor,open,rng});
+        t.battle=b;for(const c of seen.splice(0))t.note(c);
+        const better=await t.choose(request);
+        if(better&&legal.some(j=>j.command===better)){player.tracker?.note_choice(better);return better;}
+      }catch{}
       return command;
     },
     get errors(){return player.errors.slice();}

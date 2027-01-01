@@ -8,7 +8,8 @@ import {parsePuzzleChoice} from '../web/puzzle-choice.js';
 // handlers, without loading the simulator or needing a browser in Pages CI.
 function page(name) {
   class Element {
-    constructor(tag = 'div') { this.tagName = tag; this.children = []; this.handlers = {}; this.style = { setProperty() {} }; this.hidden = false; this.disabled = false; this.attributes = {}; this._value = ''; this._max = ''; this._text = ''; }
+    constructor(tag = 'div') { this.tagName = tag; this.children = []; this.handlers = {}; this.style = { setProperty() {} }; this.hidden = false; this.disabled = false; this.attributes = {}; this._value = ''; this._max = ''; this._text = ''; this.dataset = {}; this.classList = { toggle() {}, add() {}, remove() {} }; this.parts = {}; }
+    querySelector(q) { return this.parts[q] ??= new Element(); }
     append(...xs) { this.children.push(...xs); }
     replaceChildren(...xs) { this.children = xs; this._text = ''; }
     set textContent(v) { this._text = String(v); this.children = []; }
@@ -32,25 +33,25 @@ function page(name) {
   let worker;
   const window = {}, document = { getElementById: node, createElement: tag => new Element(tag), createTextNode: text => ({ textContent: text }) };
   const localStorage = { getItem() { return null; }, setItem() {} };
-  const context = vm.createContext({ window, document, localStorage, URL, location: { href: `https://test.invalid/${name}.html` }, crypto: { getRandomValues(a) { a[0] = 731; return a; } }, Worker: class { constructor() { worker = this; this.sent = []; } postMessage(msg) { this.sent.push(msg); } } });
+  const context = vm.createContext({ requestAnimationFrame: fn => fn(), window, document, localStorage, URL, location: { href: `https://test.invalid/${name}.html` }, crypto: { getRandomValues(a) { a[0] = 731; return a; } }, Worker: class { constructor() { worker = this; this.sent = []; } postMessage(msg) { this.sent.push(msg); } } });
   vm.runInContext(fs.readFileSync(new URL(`../web/${name}.js`, import.meta.url), 'utf8'), context);
   return { node, window, html, worker, receive(data) { worker.onmessage({ data }); } };
 }
 
 function question(min = 221.3, max = 260) {
   const mon = { species: 'Test', types: ['Steel'], item: '', ability: '', nature: '', stats: { hp: 160, atk: 100, def: 100, spe: 100 }, boosts: {} };
-  return { log: [], attacker: mon, defender: mon, move: { name: 'Steel Roller', type: 'Steel', category: 'Physical', basePower: 130 }, field: {}, crit: false, rolls: [354, 356, 360, 366, 368, 374, 378, 380, 386, 390, 396, 398, 402, 408, 410, 416], hp: 160, maxhp: 160, min, max, koRolls: 16 };
+  return { log: [], attacker: mon, defender: mon, move: { name: 'Steel Roller', type: 'Steel', category: 'Physical', basePower: 130 }, field: {}, crit: false, effectiveness: 1, rolls: [354, 356, 360, 366, 368, 374, 378, 380, 386, 390, 396, 398, 402, 408, 410, 416], hp: 160, maxhp: 160, min, max, koRolls: 16 };
 }
 
 test('Steel Roller overkill: 150%+ scores full points and reveals the actual range', () => {
   const p = page('damage'); p.receive({ type: 'calc', question: question() });
   assert.equal(p.node('dg-range').max, '150'); assert.equal(p.node('dg-num').max, '150');
   p.node('dg-range').value = 150; p.node('dg-range').fire('input');
-  assert.equal(p.node('dg-num').value, '150'); assert.equal(p.node('dg-out').textContent, '150%+');
+  assert.equal(p.node('dg-num').value, '150'); assert.equal(p.node('dg-out').textContent, '%+');
   p.node('dg-lock').fire('click');
-  assert.match(p.node('dg-result').textContent, /Inside the range! \+100/);
+  assert.match(p.node('dg-result').textContent, /^100In range/);
   assert.match(p.node('dg-result').textContent, /221\.3% – 260%/);
-  assert.match(p.node('dg-result').textContent, /You guessed 150%\+/);
+  assert.match(p.node('dg-result').textContent, /You said 150%\+/);
   assert.equal(p.node('dg-played').textContent, '1');
 });
 
@@ -60,12 +61,12 @@ test('150%+ is correct when rolls cross 150% and misses when they all fall below
   p.node('dg-num').value = 250; p.node('dg-num').fire('input');
   assert.equal(p.node('dg-range').value, '150'); assert.equal(p.node('dg-num').value, '150');
   p.node('dg-lock').fire('click');
-  assert.match(p.node('dg-result').textContent, /Inside the range! \+100/);
+  assert.match(p.node('dg-result').textContent, /^100In range/);
   p.receive({ type: 'calc', question: question(112, 132) });
   assert.equal(p.node('dg-num').value, '50');
   p.node('dg-quick').children.at(-1).fire('click');
   p.node('dg-lock').fire('click');
-  assert.match(p.node('dg-result').textContent, /18% off · \+10/);
+  assert.match(p.node('dg-result').textContent, /^10Way off.*18% too high/);
 });
 
 test('the real BattleRoom command stays within the worker’s joint action list', () => {

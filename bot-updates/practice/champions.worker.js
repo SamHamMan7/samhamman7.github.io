@@ -43,9 +43,9 @@ export function validateChampionsTeam(paste){
 }
 const randomSeed=()=>Array.from(crypto.getRandomValues(new Uint16Array(4)));
 class Session{
- constructor({teamPaste,opponentTeamPaste='',seed,difficulty='Very Strong',informationMode='bo3',rotation=null}){
+ constructor({teamPaste,opponentTeamPaste='',seed,difficulty='Very Strong',informationMode='bo3',rotation=null,skill=null,look=0}){
   if(!['bo1','bo3'].includes(informationMode))throw Error('Invalid Champions information mode');
-  Object.assign(this,{teamPaste,opponentTeamPaste,seed:seed||randomSeed(),difficulty,informationMode,rotation,turn:0,ended:false,request:null,token:0,pending:null,closed:false,log:[],recorded:false});
+  Object.assign(this,{teamPaste,opponentTeamPaste,seed:seed||randomSeed(),difficulty,informationMode,rotation,skill,look,turn:0,ended:false,request:null,token:0,pending:null,closed:false,log:[],recorded:false});
   let s=this.seed.reduce((a,w)=>Math.imul(a^w,16777619)>>>0,2166136261);this.random=()=>{s=(s+0x6d2b79f5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
  }
  async start(){
@@ -54,7 +54,7 @@ class Session{
   // The player may pick the team Discharge plays (a sample or their own); it is played as given.
   if(this.opponentTeamPaste){const o=validateChampionsTeam(this.opponentTeamPaste);if(o.errors.length)throw Error('Opponent team: '+o.errors.join('\n'));this.aiTeam={id:'chosen',packed:sim.Teams.pack(o.team)};}
   else this.aiTeam=nextTeam(this.seed,this.rotation);
-  this.streams=sim.getPlayerStreams(new sim.BattleStream());
+  this.stream=new sim.BattleStream();this.streams=sim.getPlayerStreams(this.stream);
   void this.consumeP1();void this.consumeP2();
   for(const c of ['omniscient','spectator','p3','p4'])void(async()=>{try{for await(const _ of this.streams[c]){}}catch{}})();
   await this.streams.omniscient.write(`>start ${JSON.stringify({formatid:FORMAT,seed:this.seed})}`);
@@ -68,14 +68,14 @@ class Session{
     const t=line.match(/^\|turn\|(\d+)$/);if(t)this.turn=+t[1];if(line.startsWith('|win|')||line==='|tie')this.ended=true;if(line.startsWith('|error|'))postMessage({type:'error',message:line.slice(7)});}
    if(lines.length)postMessage({type:'update',side:'p1',view:{turn:this.turn,ended:this.ended,request:this.request},lines});
    // After the game only: everything needed to replay it for the review page.
-   if(this.ended&&!this.recorded){this.recorded=true;postMessage({type:'record',record:{v:1,format:FORMAT,seed:this.seed,p1:this.packed,p2:this.aiTeam.packed,informationMode:this.informationMode,difficulty:this.difficulty,opponent:'openvgc-0.3.1-policy',choices:this.log}});}
+   if(this.ended&&!this.recorded){this.recorded=true;postMessage({type:'record',record:{v:1,format:FORMAT,seed:this.seed,p1:this.packed,p2:this.aiTeam.packed,informationMode:this.informationMode,difficulty:this.difficulty,...(this.skill?{skill:this.skill}:{}),opponent:'openvgc-0.3.1-policy',choices:this.log}});}
    if(seen&&!this.ended){this.pending=++this.token;postMessage({type:'request',side:'p1',token:this.pending,view:{turn:this.turn,ended:false,request:this.request,format:FORMAT}});}
   }}catch(e){if(!this.closed)postMessage({type:'error',message:e.message});}
  }
  async consumeP2(){
   try{
    const {practicePlayer}=await import(new URL('./openvgc/practice.js',import.meta.url).href);
-   const player=await practicePlayer({baseStats:s=>dex.species.get(s).baseStats,rng:this.random});
+   const player=await practicePlayer({baseStats:s=>dex.species.get(s).baseStats,rng:this.random,skill:this.skill,dex,look:this.look,battle:()=>this.stream.battle,legalFor:enumerateChampionsActions,open:this.informationMode==='bo3'});
    const open=this.informationMode==='bo3', sheets=new Set();
    let request=null, submitted=-1, retries=0;
    for await(const chunk of this.streams.p2){
@@ -104,10 +104,15 @@ class Session{
     request=null;
     submitted=this.log.push(['p2',command])-1;
     await this.streams.p2.write(command);
+    await this.release();
    }
   }catch(e){if(!this.closed&&!this.ended)postMessage({type:'error',message:'Could not run Discharge. '+e.message});}
  }
- async choose({side,token,choice}){if(side!=='p1'||this.closed||this.pending!==token)return;if(typeof choice!=='string'||choice.length>250||/[\r\n|>]/.test(choice))throw Error('Invalid battle command');this.pending=null;this.log.push(['p1',choice]);await this.streams.p1.write(choice);}
+ async choose({side,token,choice}){if(side!=='p1'||this.closed||this.pending!==token)return;if(typeof choice!=='string'||choice.length>250||/[\r\n|>]/.test(choice))throw Error('Invalid battle command');this.held={token,choice};if(!this.botOwes())await this.release();}
+ // Your choice stays here, unseen by the bot, until the bot has made its own. Until then it can be taken back.
+ botOwes(){const side=this.stream?.battle?.sides?.[1];return !!side?.activeRequest&&!side.activeRequest.wait&&!side.isChoiceDone();}
+ async release(){if(!this.held||this.closed||this.ended||this.held.token!==this.pending||this.botOwes())return;const {choice}=this.held;this.held=null;this.pending=null;postMessage({type:'sent'});this.log.push(['p1',choice]);await this.streams.p1.write(choice);}
+ undo(token){if(this.held?.token===token)this.held=null;}
  async forfeit(){if(this.streams&&!this.closed)this.log.push(['end','forcewin p2']);if(this.streams&&!this.closed)await this.streams.omniscient.write('>forcewin p2');}
  async close(){if(this.closed)return;this.closed=true;if(this.streams)await this.streams.omniscient.writeEnd();}
 }
@@ -127,6 +132,8 @@ function matchLegal(choice,legal,request){
  const same=(j)=>{const js=canon(j.command).split(', ');if(js.length!==parts.length)return false;return js.every((part,i)=>{const p=parts[i];if(typeof p==='string')return part===p||(p==='default'||p==='pass');const w=part.split(' ');if(w[0]!=='move'||w[1]!==p.id||w.includes('mega')!==p.mega)return false;const t=w.slice(2).find(x=>/^-?[12]$/.test(x))||'';return !p.target||!t||t===p.target;});};
  return legal.find(same)||null;
 }
+const neural=async()=>{const at=f=>new URL('./openvgc/'+f,import.meta.url).href,[p,a]=await Promise.all([import(at('practice.js')),import(at('analysis.js'))]);return {models:await p.sharedModels(),Analyst:a.Analyst};};
+const channelLines=log=>{const out=[];for(let i=0;i<log.length;i++){const l=log[i];if(l.startsWith('|split|')){const line=log[i+(l==='|split|p1'?1:2)];i+=2;if(line)out.push(line);}else out.push(l);}return out;};
 class Review{
  constructor(record){this.record=record;this.steps=0;this.stopped=false;this.active={};this.fresh=[];this.turn=0;
   let s=record.seed.reduce((a,w)=>Math.imul(a^w,16777619)>>>0,40503);this.random=()=>{s=(s+0x6d2b79f5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
@@ -174,8 +181,61 @@ class Review{
   }catch(e){step.kind=step.kind||'move';step.error=e.message;step.midTurn=/Interrupted turn/.test(e.message);}
   return step;
  }
+ // ---- the same analysis with the practice network (openvgc/analysis.js) ----
+ label(side,command,request){
+  if(!command)return '';if(command.startsWith('team '))return command.slice(5).replace(/\D/g,'').slice(0,4).split('').map(n=>request.side.pokemon[n-1]?.details.split(',')[0]).join(', ');
+  const force=request.forceSwitch;
+  return canon(command).split(', ').map((part,slot)=>{const w=part.split(' '),who=request.side.pokemon[slot]?.details.split(',')[0]||'Pokémon';
+   if(w[0]==='switch'){const to=request.side.pokemon[w[1]-1]?.details.split(',')[0];return force?`${to} comes in`:`${who} switches to ${to}`;}
+   if(w[0]!=='move')return null;const move=request.active?.[slot]?.moves?.[w[1]-1],t=w.slice(2).find(x=>/^-?[12]$/.test(x));
+   return `${who}${w.includes('mega')?' (Mega)':''}: ${move?.move||'move '+w[1]}${t?' into '+this.seat(side,t,slot):''}`;}).filter(Boolean).join(' + ')||'Nothing to choose';
+ }
+ async judge(analyst,choice,reply=''){
+  const request=analyst.request('p1'),started=performance.now(),pct=v=>Math.round(v*1000)/10,step={n:++this.steps,of:this.total,turn:this.turn,net:true,board:{yours:[this.active.p1a,this.active.p1b].filter(Boolean),theirs:[this.active.p2a,this.active.p2b].filter(Boolean)}};
+  if(request.teamPreview){
+   const four=canon(choice).replace('team ','').replace(/\D/g,'').slice(0,4).split('').map(n=>n-1),key=f=>[...f.slice(0,2)].sort().join('')+'|'+[...f.slice(2)].sort().join(''),all=await analyst.preview('p1'),you=all.find(x=>key(x.four)===key(four)),name=i=>request.side.pokemon[i]?.details.split(',')[0],label=f=>f.map(name).join(', '),best=all[0];
+   Object.assign(step,{kind:'preview',yours:{command:choice,label:label(four)},bot:{command:'team '+best.four.map(i=>i+1).join(''),label:label(best.four),chance:pct(best.win)},same:key(best.four)===key(four),sameFour:[...best.four].sort().join()===[...four].sort().join()});
+   if(you){step.yours.chance=pct(you.win);step.loss=Math.max(0,Math.round((step.bot.chance-step.yours.chance)*10)/10);}
+   const shown=all.slice(0,5);if(you&&!shown.includes(you))shown.push(you);step.rows=shown.map(x=>({label:label(x.four),chance:pct(x.win),you:x===you}));
+   step.ms=Math.round(performance.now()-started);return step;
+  }
+  const legal=enumerateChampionsActions(request),mine=matchLegal(choice,legal,request),r=await analyst.decide(mine?.command??null),tell=c=>this.label('p1',c,request),best=r.rows[0],you=r.rows.find(x=>x.command===mine?.command);
+  step.kind=request.forceSwitch?.some(Boolean)?'replace':'move';step.chance=pct(r.win);step.yours={command:choice,label:mine?tell(mine.command):choice};if(!best)throw Error('No option could be played out');
+  step.bot={command:best.command,label:tell(best.command),chance:pct(best.win)};step.same=!!you&&best.win-you.win<.0005;
+  if(you){step.yours.chance=pct(you.win);step.loss=Math.max(0,Math.round((step.bot.chance-step.yours.chance)*10)/10);}
+  const shown=r.rows.slice(0,5);if(you&&!shown.includes(you))shown.push(you);const foes=r.replies.slice(0,4);
+  step.rows=shown.map(x=>({label:tell(x.command),share:pct(x.p),chance:pct(x.win),you:x===you,grid:foes.map((_,j)=>x.grid[j]===null?null:pct(x.grid[j]))}));
+  step.replies=foes.map(f=>({label:this.label('p2',f.command,r.foeRequest),share:pct(f.p),command:f.command}));
+  // The same chances, one Pokémon at a time.
+  const each=(side,rows,req)=>[0,1].map(slot=>{const by=new Map();for(const x of rows){const part=canon(x.command).split(', ')[slot];if(!part||part==='pass')continue;const [name,...rest]=this.label(side,Array.from({length:2},(_,i)=>i===slot?part:'pass').join(', '),req).split(': ');const what=rest.length?rest.join(': '):name.replace(/^.* switches to /,'Switch to ');by.set(what,(by.get(what)||0)+x.p);}
+   return by.size?{name:req.side.pokemon[slot]?.details.split(',')[0],moves:[...by].sort((a,b)=>b[1]-a[1]).filter((x,i)=>!i||x[1]>=.005).slice(0,6).map(([what,p])=>[what,pct(p)])}:null;}).filter(Boolean);
+  if(step.kind==='move'){step.yourMons=each('p1',r.policy,request);if(r.foeRequest)step.foeMons=each('p2',r.foePolicy,r.foeRequest);}
+  // What the opponent did pick, and how likely the network had it.
+  if(r.foeRequest&&reply){const hit=matchLegal(reply,enumerateChampionsActions(r.foeRequest),r.foeRequest)?.command??reply;step.reply={label:this.label('p2',hit,r.foeRequest),share:pct(r.foePolicy.find(x=>x.command===hit)?.p??0),listed:foes.findIndex(f=>f.command===hit)};}
+  // With average luck, this is what the two choices would have led to. The review compares it with what came of them.
+  if(mine&&(!r.foeRequest||reply)){const even=await analyst.even(mine.command,r.foeRequest?matchLegal(reply,enumerateChampionsActions(r.foeRequest),r.foeRequest)?.command??reply:'');if(even!==null)step.even=pct(even);}
+  step.ms=Math.round(performance.now()-started);return step;
+ }
+ async runNeural(){
+  const {models,Analyst}=await neural(),r=this.record,analyst=new Analyst({sim,dex,models,legal:enumerateChampionsActions,record:r}),first=channelLines(analyst.battle.log),done=(winner,forfeit)=>{postMessage({type:'review-done',lines:this.fresh.splice(0),winner,forfeit});this.stopped=true;};
+  const take=lines=>{for(const line of lines){if(!line||line.startsWith('|request|'))continue;this.observe(line);this.fresh.push(line);}};take(first);
+  // A choice the simulator refused at the time is in the record too; the next one is what was played.
+  const play=side=>{while(this.queue[side].length)if(analyst.choose(side,this.queue[side].shift()))return true;return false;};
+  while(!analyst.battle.ended&&!this.stopped){
+   const mine=analyst.request('p1'),theirs=analyst.request('p2');if(!mine&&!theirs)break;
+   if(mine&&!this.queue.p1.length)return done(this.forfeit?'Discharge':'',this.forfeit);
+   if(mine){const legal=mine.teamPreview?null:enumerateChampionsActions(mine);let choice=this.queue.p1[0];if(legal)choice=this.queue.p1.find(c=>matchLegal(c,legal,mine))??choice;
+    const lines=this.fresh.splice(0);let step;try{step=await this.judge(analyst,choice,theirs?this.queue.p2[0]:'');}catch(e){step={n:this.steps,of:this.total,turn:this.turn,net:true,kind:mine.forceSwitch?'replace':'move',yours:{command:choice,label:choice},error:e.message};}
+    if(this.stopped)return;postMessage({type:'review-step',step:{...step,lines}});}
+   if(theirs&&!play('p2')||mine&&!play('p1')){take(analyst.sync());return done(this.forfeit?'Discharge':'',this.forfeit);}
+   take(analyst.sync());
+  }
+  if(!this.stopped)done(analyst.battle.winner||'',false);
+ }
  async run(){
-  const r=this.record;this.streams=sim.getPlayerStreams(new sim.BattleStream());
+  const r=this.record;
+  if(r.format===FORMAT)try{return await this.runNeural();}catch(e){if(this.stopped)return;if(this.steps){postMessage({type:'review-error',message:e.message});return;}console.warn('Review without the network: '+e.message);this.fresh=[];this.active={};this.turn=0;for(const side of ['p1','p2'])this.queue[side]=r.choices.filter(c=>c[0]===side).map(c=>c[1]);}
+  this.streams=sim.getPlayerStreams(new sim.BattleStream());
   for(const c of ['omniscient','spectator','p3','p4'])void(async()=>{try{for await(const _ of this.streams[c]){}}catch{}})();
   const feed=async side=>{try{for await(const chunk of this.streams[side]){if(this.stopped)return;if(side==='p1')observeNeuralTracker(this.tracker,chunk);let request=null,retry=false;
     for(const line of chunk.split('\n')){if(!line)continue;if(line.startsWith('|request|')){request=JSON.parse(line.slice(9));continue;}if(line.startsWith('|error|'))retry=true;
@@ -332,17 +392,34 @@ async function answerPuzzle(choice){
  const lines=await new Promise(res=>{p.st.onTurn=res;p.st.answer=choice;void p.streams.p1.write(choice);p.st.p1Pending=false;if(p.st.p2req)void p.writeP2(foe);setTimeout(()=>{if(p.st.onTurn){p.st.onTurn=null;res(p.st.after.splice(0));}},20000);});
   return {step,foe:p.st.answerReply,lines:lines.filter(l=>!l.startsWith('|t:|'))};
 }
-let session=null;
+let session=null,sandbox=null;
 self.onmessage=async({data})=>{
  try{
   if(data.type==='validate')return postMessage({type:'validation',validation:validateChampionsTeam(data.paste)});
-  if(data.type==='start'){await session?.close();const o=data.options||{};if(o.format!==FORMAT)throw Error("Unsupported Champions format");session=new Session({teamPaste:o.teamPaste,opponentTeamPaste:typeof o.opponentTeamPaste==='string'?o.opponentTeamPaste:'',seed:Array.isArray(o.seed)&&o.seed.length===4?o.seed:null,difficulty:o.difficulty,informationMode:o.informationMode||'bo3',rotation:o.rotation&&typeof o.rotation==='object'?{seed:o.rotation.seed|0,game:o.rotation.game|0}:null});await session.start();return;}
+  if(data.type==='start'){await session?.close();const o=data.options||{};if(o.format!==FORMAT)throw Error("Unsupported Champions format");session=new Session({teamPaste:o.teamPaste,opponentTeamPaste:typeof o.opponentTeamPaste==='string'?o.opponentTeamPaste:'',seed:Array.isArray(o.seed)&&o.seed.length===4?o.seed:null,difficulty:o.difficulty,informationMode:o.informationMode||'bo3',rotation:o.rotation&&typeof o.rotation==='object'?{seed:o.rotation.seed|0,game:o.rotation.game|0}:null,skill:o.skill&&o.skill.slips>0?{slips:Math.min(1,+o.skill.slips),loose:Math.max(0,Math.min(1,+o.skill.loose||0)),rating:+o.skill.rating||1500}:null,look:Math.max(0,Math.min(1,+o.look||0))});await session.start();return;}
   if(data.type==='calc')return postMessage({type:'calc',question:damageQuestion((data.seed>>>0)||1,{allowCrit:data.crit!==false}),token:data.token});
   if(data.type==='puzzle')return postMessage({type:'puzzle',puzzle:await newPuzzle((data.seed>>>0)||1)});
   if(data.type==='puzzle-answer')return postMessage({type:'puzzle-result',result:await answerPuzzle(data.choice)});
   if(data.type==='review'){review?.stop();if(!validRecord(data.record))throw Error('This saved game cannot be reviewed.');review=new Review(data.record);await review.run();return;}
   if(data.type==='review-stop'){review?.stop();review=null;return;}
+  if(data.type==='sandbox'){
+   try{
+    if(data.op==='start'){
+     const pack=(t,who)=>{const v=validateChampionsTeam(sim.Teams.export(sim.Teams.unpack(String(t||''))||[]));if(v.errors.length)throw Error(who+': '+v.errors.slice(0,3).join(' '));return sim.Teams.pack(v.team);};
+     const bot=pack(data.bot,'Discharge’s team'),foe=pack(data.foe,'Your team'),at=f=>new URL('./openvgc/'+f,import.meta.url).href,[{models},{Sandbox}]=await Promise.all([neural(),import(at('sandbox.js'))]);
+     sandbox=new Sandbox({sim,dex,models,legal:enumerateChampionsActions,format:FORMAT,bot,foe,open:!!data.open,seed:randomSeed()});return postMessage({type:'sandbox',view:await sandbox.view()});
+    }
+    if(data.op==='replay'){
+     if(!validRecord(data.record)||data.record.format!==FORMAT)throw Error('This saved game can’t be opened here.');
+     const at=f=>new URL('./openvgc/'+f,import.meta.url).href,[{models},{Sandbox}]=await Promise.all([neural(),import(at('sandbox.js'))]),r=data.record;
+     sandbox=new Sandbox({sim,dex,models,legal:enumerateChampionsActions,format:FORMAT,bot:r.p2,foe:r.p1,open:r.informationMode==='bo3',seed:r.seed});await sandbox.replay(r,data.decision|0);return postMessage({type:'sandbox',view:await sandbox.view()});
+    }
+    if(!sandbox)throw Error('Start a sandbox first.');
+    return postMessage({type:'sandbox',view:data.op==='back'?await sandbox.back():data.op==='step'?await sandbox.step(data):data.op==='hp'?await sandbox.setHP(data.side==='p1'?'p1':'p2',data.index|0,+data.hp):await sandbox.view()});
+   }catch(e){return postMessage({type:'sandbox',error:e.message});}
+  }
   if(data.type==='choose')return void await session?.choose(data);
+  if(data.type==='undo')return void session?.undo(data.token);
   if(data.type==='forfeit')return void await session?.forfeit();
   if(data.type==='close'){await session?.close();session=null;}
  }catch(e){postMessage({type:'error',message:e.message});}

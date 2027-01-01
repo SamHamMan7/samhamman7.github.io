@@ -24,7 +24,7 @@
   const button = document.getElementById('download-offline');
   const status = document.getElementById('download-status');
   const progress = document.getElementById('download-progress');
-  let registration, manifest, downloading = false;
+  let registration, downloading = false;
   // The offline panel only takes space while there is something to do: it hides once the
   // games are saved, and comes back if the browser ever clears them.
   const panel = button.closest('.panel');
@@ -37,11 +37,17 @@
       worker.postMessage({type}, [channel.port2]);
     });
   }
+  const mb = bytes => bytes < 10485760 ? (bytes / 1048576).toFixed(1) : String(Math.round(bytes / 1048576));
+  // `need` is what this device would download now: everything, or just the files that changed.
+  function offer({need, update: changed}) {
+    button.firstChild.textContent = changed ? 'Update offline copy ' : 'Download for offline ';
+    show(changed ? `The site changed since you saved it. Updating downloads ${mb(need)} MB and removes the old files.` : `Optional download: about ${mb(need)} MB. Use Wi-Fi before your trip.`);
+  }
   function update(data) {
     if (data.type === 'download-progress') {
       progress.hidden = false;
       progress.value = Math.round(data.loaded / data.total * 100);
-      show(`Downloading ${Math.round(data.loaded / 1048576)} of ${Math.ceil(data.total / 1048576)} MB… Keep this page open.`);
+      show(`${data.update ? 'Updating your offline copy' : 'Downloading'}: ${mb(data.loaded)} of ${mb(data.total)} MB${data.update ? ', only what changed' : ''}. Keep this page open.`);
     }
     if (data.type === 'download-complete') finish();
     if (data.type === 'download-error') {
@@ -52,7 +58,7 @@
   function finish() {
     downloading = false; button.disabled = false; progress.hidden = true;
     button.firstChild.textContent = 'Check offline download ';
-    show('Ready for offline. The game and sprites are saved on this device.');
+    show('Ready for offline. When the site changes, this device downloads only the changed files.');
     if (panel) panel.hidden = true;
   }
   async function init() {
@@ -61,12 +67,9 @@
       registration = await navigator.serviceWorker.register('./sw.js');
       await navigator.serviceWorker.ready;
       navigator.serviceWorker.addEventListener('message', event => update(event.data));
-      const response = await fetch('./offline-manifest.json');
-      if (!response.ok) throw new Error('Could not load the download list.');
-      manifest = await response.json();
       const result = await rpc(registration.active, 'status');
       if (result.ready) finish();
-      else show(`Optional download: about ${Math.ceil(manifest.totalBytes / 1048576)} MB. Use Wi-Fi before your trip.`);
+      else offer(result);
     } catch { show('Offline saving couldn’t start. Reload this page on Wi-Fi and try again; you can still play while online.'); }
   }
   button.addEventListener('click', async () => {

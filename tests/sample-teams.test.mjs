@@ -22,12 +22,11 @@ const exportTeam = packed => packed.split(']').map(set => {
     ...moves.split(',').map(move => '- ' + move)].filter(Boolean).join('\n');
 }).join('\n\n');
 
-test('sample teams: the sun team first, then credited VGCPastes Reg M-D teams', async () => {
+test('sample teams: the sun team first, then credited tournament finishes', async () => {
   const {BATTLE_SAMPLE_TEAMS: teams, BATTLE_SAMPLE_CREDIT: credit} = await loadSamples();
   assert.equal(teams[0].id, 'regmd-discharge-sun');
   assert.match(credit.name, /VGCPastes/);
-  // The sun team, then 133 VGCPastes teams: with EVs, one per group sharing >=4 of 6 Pokemon.
-  assert.equal(teams.length, 134);
+  assert.equal(teams.length, 148);
   assert.equal(new Set(teams.map(team => team.id)).size, teams.length);
   for (const team of teams) {
     assert.equal(team.format, FORMAT, team.id);
@@ -36,7 +35,7 @@ test('sample teams: the sun team first, then credited VGCPastes Reg M-D teams', 
     assert.equal(team.packed.split(']').length, 6, team.id);
   }
   for (const team of teams.slice(1)) {
-    assert.match(team.id, /^MD\d+$/);
+    assert.match(team.id, /^(MD|MC|MB|PC)\d+$/); assert.ok(['M-A', 'M-B', 'M-C', 'M-D'].includes(team.reg)); assert.ok(team.credit?.event && team.place <= 16, team.id);
     assert.ok(team.name.startsWith(team.id + ' - '), team.name);
     assert.match(team.source, /^https:\/\/pokepast\.es\/[0-9a-f]+$/);
     assert.ok(team.credit?.owner, team.id);
@@ -92,7 +91,7 @@ test('sample teams pass the Champions validator, and Discharge plays a chosen te
 
   // The postgame record includes held items, moves and stat points omitted
   // from the open team sheet. Check a complete shuffled cycle in the real worker.
-  const originals = new Set(teams.map(team => team.packed));
+  const originals = new Set(JSON.parse(await readFile(new URL('../bot-updates/practice/champions-practice-teams.json', import.meta.url), 'utf8')).map(team => team.packed));
   const seen = new Set();
   const draw = async (game, seed) => {
     const start = received.length;

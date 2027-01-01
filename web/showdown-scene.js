@@ -1,17 +1,18 @@
 // Draws a position in the real Pokémon Showdown battle screen (the pinned client's renderer),
-// offline, with the site's static sprites and no sound. Used by Damage guess and Puzzles.
+// offline, with the site's 2D sprites (3D ones when online, see sprites3d.js) and no sound. Used by Damage guess and Puzzles.
 (() => {
   if (!window.Dex || !window.Battle) return;
   Dex.resourcePrefix = '/'; Dex.fxPrefix = '/fx/';
   const nativePrefs = Dex.prefs.bind(Dex);
   Dex.prefs = key => ['bwgfx', 'nogif'].includes(key) ? true : key === 'noanim' ? false : nativePrefs(key);
   const getSpriteData = Dex.getSpriteData.bind(Dex);
-  Dex.getSpriteData = function (...args) {
+  const flat = function (...args) {
     const data = getSpriteData(...args), fallback = window.OfflineResourceFallbacks || {};
     if (Object.hasOwn(fallback, data.url)) Object.assign(data, { url: fallback[data.url], w: 96, h: 96, pixelated: true });
     data.cryurl = '';
     return data;
   };
+  Dex.getSpriteData = window.Sprites3D ? window.Sprites3D.wrap(Dex, getSpriteData, flat) : flat;
   const getTypeIcon = Dex.getTypeIcon.bind(Dex);
   Dex.getTypeIcon = (...args) => getTypeIcon(...args).replace(/%3f%3f%3f\.png/ig, 'unknown.png');
   try { window.Storage?.prefs?.('mute', true); } catch {}

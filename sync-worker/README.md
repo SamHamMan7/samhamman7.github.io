@@ -15,31 +15,9 @@ at about 2 MB. Browsers may call it only from `https://samhamman7.github.io` and
 
 ## Deploy (once)
 
-You need a free Cloudflare account and Node.js. From this folder:
+From a phone or computer: open Settings on the site, then **Sync**, tap **Set up my server**, sign in to a free
+Cloudflare account and deploy. Paste the address it gives you (such as `https://my-site-sync.YOURNAME.workers.dev`)
+into the same Settings page, then turn on sync with the owner passphrase. Do that once on each device.
 
-```powershell
-npx wrangler login
-npx wrangler deploy
-```
-
-Wrangler prints the worker's address, such as `https://my-site-sync.YOURNAME.workers.dev`.
-Put it in `web/sync.js` as `SYNC_URL` (no trailing slash), then rebuild and publish the
-site (`python assemble.py --refresh`, commit, push).
-
-Until `SYNC_URL` is set, sync stays off and Settings → Sync says "Sync not set up yet";
-everything else works.
-
-## Use
-
-On your usual device, unlock the site with the owner passphrase to save the first copy.
-Entering the same passphrase on another browser restores that copy before Home loads.
-Later visits ask for the passphrase in Settings → Sync, unless you
-ticked "Remember on this device" (the keys are then kept in this browser's IndexedDB as
-non-extractable keys; the passphrase is never stored). If another device saved a newer copy
-while this one also changed, the site asks whether to pull first or keep this device's copy.
-Browser sign-in records, guest profiles, and the HAC password stay local to their device.
-
-## Check
-
-`node --test tests/sync.test.mjs` (from the site folder) runs the signature check and the
-browser-side encryption with a throwaway key.
+With Node.js instead: `npx wrangler login`, then `npx wrangler deploy` in this folder. To skip pasting the address on
+every device, put it in `web/sync.js` as `SYNC_URL` (no trailing slash) and publish the site.

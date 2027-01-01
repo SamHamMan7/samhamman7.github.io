@@ -1,10 +1,10 @@
 // Game review: step through a finished Champions game and compare every choice with what
-// Discharge's review search would have played in your seat. Runs on this device.
-import {searchAnalysis} from './search-analysis.js';
-import {GRADES, chanceAt, chanceNear, grade, happened, linesTo, series, totals} from './review-logic.js';
+// the practice network makes of it (web/openvgc/analysis.js). Runs on this device.
+import {likelyReplies, searchAnalysis} from './search-analysis.js';
+import {GRADES, chanceAt, chanceNear, grade, happened, linesTo, luck, planGrid, retries, series, totals, worst} from './review-logic.js';
 (() => {
   const KEY = 'offline-showdown-games';
-  const REVIEW_VERSION = 2;
+  const REVIEW_VERSION = 6;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
   const svg = (tag, attrs = {}) => { const x = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v); return x; };
@@ -14,7 +14,7 @@ import {GRADES, chanceAt, chanceNear, grade, happened, linesTo, series, totals} 
   const species = packed => String(packed || '').split(']').map(set => { const f = set.split('|'); return f[1] || f[0]; }).filter(Boolean);
   const dot = g => { const d = el('span', 'dot ' + g.id, g.mark); d.title = g.name; d.setAttribute('role', 'img'); d.setAttribute('aria-label', g.name); return d; };
 
-  let games = load(), worker = null, current = null, steps = [], tail = [], battle = null, at = 0, done = false, playing = 0;
+  let games = load(), worker = null, current = null, steps = [], tail = [], battle = null, at = 0, done = false, playing = 0, quiz = null;
 
   function listGames() {
     const list = $('rv-games'); list.replaceChildren(); $('rv-empty').hidden = games.length > 0;
@@ -79,9 +79,48 @@ import {GRADES, chanceAt, chanceNear, grade, happened, linesTo, series, totals} 
   function summary() {
     const t = totals(steps), box = $('rv-totals'); box.replaceChildren(); if (!t.n) return;
     const item = (name, value, g) => { const d = el('span', 'g'); if (g) d.append(dot(g)); d.append(document.createTextNode(name), el('b', '', value)); box.append(d); };
-    item('Accuracy', t.accuracy.toFixed(1)); item('Average loss', t.lost.toFixed(1));
+    item('Accuracy', t.accuracy.toFixed(1)); item('Average loss', t.lost.toFixed(1)); item('Graded', `${t.n} of ${steps.length}`);
+    const l = luckNow(); if (done && l.n) item('Luck', signed(l.total));
     const plural = {best: 'Best', good: 'Good', inaccuracy: 'Inaccuracies', mistake: 'Mistakes', blunder: 'Blunders'};
     for (const g of GRADES) item(plural[g.id], String(t.count[g.id]), g);
+  }
+  const signed = v => { const n = Math.round(v); return n > 0 ? '+' + n : n < 0 ? '−' + -n : '0'; };
+  const finished = () => done && !current.record.choices.some(c => c[0] === 'end') ? current.result : ''; // not for a game that was given up
+  const luckNow = () => luck(steps, finished());
+  // The turns that cost the most, up front.
+  function wrongs() {
+    const box = $('rv-wrong'); box.replaceChildren(); const list = worst(steps); box.hidden = !list.length; if (!list.length) return;
+    const headline = el('div', 'wronghead'); headline.append(el('h2', '', 'Where it went wrong')); box.append(headline);
+    if (done && retries(steps).length) { const b = el('button', 'retry', 'Retry your mistakes'); b.type = 'button'; b.addEventListener('click', () => startQuiz()); headline.append(b); }
+    for (const {s, i} of list) {
+      const b = el('button'), head = el('span', 'wh'); b.type = 'button'; head.append(dot(grade(s)), el('strong', '', s.kind === 'replace' ? `Turn ${s.turn}, replacement` : `Turn ${s.turn}`), el('b', '', `−${s.loss.toFixed(1)}%`));
+      b.append(head, el('span', '', s.yours.label)); if (s.bot?.label) b.append(el('span', 'soft', 'Better: ' + s.bot.label));
+      b.addEventListener('click', () => { go(i); $('rv-panel').scrollIntoView({block: 'nearest', behavior: 'smooth'}); }); box.append(b);
+    }
+  }
+  // ---- your mistakes as puzzles: the position again, without the answer ----
+  function startQuiz() { quiz = {list: retries(steps), k: 0, picked: null, right: 0}; if (!quiz.list.length) { quiz = null; return; } document.body.classList.add('quiz'); go(quiz.list[0].i, {keepBoard: null}); scrollTo({top: 0, behavior: 'smooth'}); }
+  function endQuiz() { const i = at; quiz = null; document.body.classList.remove('quiz'); go(i); }
+  function quizPanel(box) {
+    const q = quiz.list[quiz.k], s = steps[q.i], best = Math.min(...q.options.map(o => o.loss)), head = el('div'); head.append(el('p', 'soft', `Puzzle ${quiz.k + 1} of ${quiz.list.length}`), el('h3', '', s.kind === 'replace' ? `Turn ${s.turn}, replacement` : `Turn ${s.turn}`), el('p', 'pick', quiz.picked === null ? 'What is your best play here?' : q.options[quiz.picked].loss < 1 ? 'Yes, that is the one.' : q.options[quiz.picked].loss < 3 ? 'Good. Nearly as strong as the best.' : q.options[quiz.picked].you ? 'The same mistake again.' : 'Not this one.')); box.append(head);
+    const list = el('div', 'quizlist');
+    q.options.forEach((o, k) => {
+      const b = el('button', quiz.picked === null ? '' : o.loss === best ? 'right' : k === quiz.picked ? 'wrongpick' : ''); b.type = 'button'; b.append(el('span', '', o.label)); b.disabled = quiz.picked !== null;
+      if (quiz.picked !== null) { b.append(el('b', '', one(o.chance))); if (o.you) b.append(el('small', '', 'what you played')); }
+      b.addEventListener('click', () => { quiz.picked = k; if (o.loss < 3) quiz.right++; panel(); $('rv-panel').querySelector('.next')?.focus({preventScroll: true}); }); list.append(b);
+    });
+    box.append(list); const row = el('div', 'ctl'), end = quiz.k + 1 >= quiz.list.length;
+    if (quiz.picked !== null && !end) { const n = el('button', 'next', 'Next'); n.type = 'button'; n.addEventListener('click', () => { quiz.k++; quiz.picked = null; go(quiz.list[quiz.k].i, {keepBoard: null}); scrollTo({top: 0, behavior: 'smooth'}); }); row.append(n); }
+    if (quiz.picked !== null && end) box.append(el('p', 'pick', `Done: ${quiz.right} of ${quiz.list.length} solved.`));
+    const x = el('button', quiz.picked !== null && end ? 'next' : '', 'Back to the review'); x.type = 'button'; x.addEventListener('click', endQuiz); row.append(x); if (quiz.picked !== null) row.append(sandboxLink(q.i)); box.append(row);
+  }
+  function sandboxLink(i) { const a = el('a', 'tosand', 'Play on from here'); a.href = `./sandbox.html?game=${encodeURIComponent(current.id)}&decision=${i}`; return a; }
+  /** Your two best plans against their two likeliest replies. */
+  function planTable(s) {
+    const g = planGrid(s); if (!g) return null; const box = el('div', 'plans'), t = el('table'), hr = el('tr'), th = el('thead'), tb = el('tbody'); box.append(el('h2', '', 'Best plans against their likeliest plays')); hr.append(el('td'));
+    for (const r of g.replies) { const c = el('th', '', r.label); c.scope = 'col'; c.append(el('small', '', `${one(r.share)} likely`)); hr.append(c); } th.append(hr);
+    g.plans.forEach((p, i) => { const tr = el('tr', p.you ? 'you' : ''), c = el('th', '', p.label); c.scope = 'row'; c.append(el('small', '', p.you ? 'you played this' : `bot plays ${one(p.share)}`)); tr.append(c); for (const v of g.cells[i]) { const d = el('td', 'cell', Math.round(v) + '%'); d.style.setProperty('--w', Math.min(60, Math.abs(v - 50) * 1.2) + '%'); d.dataset.side = v >= 50 ? 'up' : 'down'; tr.append(d); } tb.append(tr); });
+    t.append(th, tb); box.append(t); return box;
   }
   const when = s => s.kind === 'preview' ? 'Preview' : String(s.turn);
   function moves() {
@@ -99,47 +138,54 @@ import {GRADES, chanceAt, chanceNear, grade, happened, linesTo, series, totals} 
   // ---- The decision ----
   function verdictOf(s) {
     if (s.error) return s.midTurn ? 'A switch in the middle of a turn: no comparison here.' : 'Discharge could not analyse this decision.';
+    if (s.net && s.kind !== 'preview' && (s.rows?.length ?? 0) < 2) return 'Only one sensible choice here, so it isn’t graded.';
     if (s.kind === 'preview') return s.same ? 'Same four and leads as Discharge.' : s.sameFour ? 'Same four as Discharge, with other leads. The first two listed lead.' : 'Discharge would bring a different four. The first two listed lead.';
-    if (s.kind === 'replace') return s.same ? 'Same replacement as Discharge.' : 'Discharge would send in something else.';
+    if (s.kind === 'replace' && !s.net) return s.same ? 'Same replacement as Discharge.' : 'Discharge would send in something else.';
     return '';
   }
   function panel() {
-    const box = $('rv-panel'); box.replaceChildren();
+    const box = $('rv-panel'); box.replaceChildren(); if (quiz) return quizPanel(box);
     if (at >= steps.length) {
       const d = el('div'); d.append(el('h3', '', current.result === 'win' ? 'You won' : current.result === 'loss' ? 'Discharge won' : 'End of the game'));
-      const worst = steps.map((s, i) => ({s, i})).filter(o => grade(o.s) && o.s.loss >= 3).sort((a, b) => b.s.loss - a.s.loss).slice(0, 3);
-      box.append(d); if (!worst.length) { d.append(el('p', 'soft', 'No choice cost you 3 points or more by Discharge’s estimate.')); return; }
+      const costly = worst(steps, 3), l = luckNow();
+      if (l.n) { const most = [...l.turns].sort((a, b) => b.value - a.value), p = el('p', 'soft', `Luck: ${signed(l.total)} points. ${Math.abs(l.total) < 10 ? 'It about evened out.' : l.total > 0 ? 'The rolls went your way.' : 'The rolls went against you.'}`); d.append(p);
+        for (const [text, x] of [['Luckiest', most[0]], ['Unluckiest', most.at(-1)]]) if (Math.abs(x.value) >= 5 && (x.value > 0) === (text === 'Luckiest')) { const b = el('button', 'linkish', `${text}: turn ${x.turn}, ${signed(x.value)}`); b.type = 'button'; b.addEventListener('click', () => go(x.i)); d.append(b); } }
+      box.append(d); if (!costly.length) { d.append(el('p', 'soft', 'No choice cost you 3 points or more by Discharge’s estimate.')); return; }
       const t = el('table'), tb = el('tbody'); d.append(el('p', 'soft', 'Your costliest choices:'));
-      for (const {s, i} of worst) { const tr = el('tr'), c = el('td'), b = el('button', '', 'Turn ' + s.turn); b.type = 'button'; b.className = 'linkish'; Object.assign(b.style, {background: 'none', border: 0, padding: 0, color: 'var(--link)', font: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap'}); b.addEventListener('click', () => go(i)); c.append(b); tr.append(c, el('td', 'l', s.yours.label), el('td', '', '−' + s.loss.toFixed(1))); tb.append(tr); }
+      for (const {s, i} of costly) { const tr = el('tr'), c = el('td'), b = el('button', '', 'Turn ' + s.turn); b.type = 'button'; b.className = 'linkish'; Object.assign(b.style, {background: 'none', border: 0, padding: 0, color: 'var(--link)', font: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap'}); b.addEventListener('click', () => go(i)); c.append(b); tr.append(c, el('td', 'l', s.yours.label), el('td', '', '−' + s.loss.toFixed(1))); tb.append(tr); }
       t.append(tb); box.append(t); return;
     }
     const s = steps[at], g = grade(s), v = chanceAt(s), head = el('div');
     head.append(el('h3', '', s.kind === 'preview' ? 'Team preview' : s.kind === 'replace' ? `Turn ${s.turn}, replacement` : `Turn ${s.turn}`));
-    if (v !== null) { const c = el('p', 'chance'); c.append(el('b', '', one(v)), document.createTextNode('your chance to win, by Discharge’s estimate')); head.append(c); }
+    if (v !== null) { const c = el('p', 'chance'); c.append(el('b', '', one(v)), document.createTextNode(s.net ? 'your chance to win before this turn' : 'your chance to win, by Discharge’s estimate')); head.append(c); }
     box.append(head);
     const yours = el('div'); yours.append(el('h2', '', 'Your choice'), el('p', 'pick', s.yours.label || '–'));
     if (g) { const p = el('p', 'verdict v-' + g.id); p.append(dot(g), el('span', '', g.name)); if (!s.same && s.loss >= 1) p.append(el('span', '', `−${s.loss.toFixed(1)} points`)); yours.append(p); }
     const words = verdictOf(s); if (words) yours.append(el('p', 'soft', words));
-    if (s.bot?.label && !s.same) { const p = el('p', 'soft'); p.append(document.createTextNode('Discharge: '), el('span', '', s.bot.label)); yours.append(p); }
+    if (s.bot?.label && !s.same && (!s.net || s.kind === 'preview' || s.loss >= 1)) { const p = el('p', 'soft'); p.append(document.createTextNode(s.net ? 'Better: ' : 'Discharge: '), el('span', '', s.bot.label)); yours.append(p); }
     box.append(yours);
     if (s.rows?.length) {
-      const t = el('table'), th = el('thead'), hr = el('tr'), tb = el('tbody'), graded = s.kind === 'move';
-      hr.append(el('th', '', 'Your options')); if (graded) hr.append(el('th', '', 'Your chance')); hr.append(el('th', '', 'Bot plays')); th.append(hr);
+      const t = el('table'), th = el('thead'), hr = el('tr'), tb = el('tbody'), graded = s.net || s.kind === 'move';
+      const shares = s.rows.some(r => Number.isFinite(r.share));
+      hr.append(el('th', '', s.kind === 'preview' ? 'Bring (first two lead)' : 'Your options')); if (graded) hr.append(el('th', '', s.net && s.kind !== 'preview' ? 'Chance after it' : 'Your chance')); if (shares) hr.append(el('th', '', 'Bot plays')); th.append(hr);
       for (const r of s.rows) {
         const tr = el('tr', r.you ? 'you' : ''), name = el('td', '', r.label);
         if (graded && r.label === s.bot?.label) name.append(el('small', '', ' · best found'));
-        tr.append(name); if (graded) tr.append(el('td', '', one(r.chance))); tr.append(el('td', '', one(r.share))); tb.append(tr);
+        tr.append(name); if (graded) tr.append(el('td', '', one(r.chance))); if (shares) tr.append(el('td', '', one(r.share))); tb.append(tr);
       }
       t.append(th, tb); box.append(t);
     }
+    const plans = planTable(s); if (plans) box.append(plans);
     if (done || at + 1 < steps.length) {
       const seen = happened(steps, tail, at);
       if (seen.you.length || seen.foe.length) {
         const d = el('div', 'seen'); d.append(el('h2', '', 'What happened'));
-        if (seen.you.length) d.append(el('p', '', 'You: ' + seen.you.join(', '))); if (seen.foe.length) d.append(el('p', '', 'Opponent: ' + seen.foe.join(', '))); box.append(d);
+        if (seen.you.length) d.append(el('p', '', 'You: ' + seen.you.join(', '))); if (seen.foe.length) d.append(el('p', '', 'Opponent: ' + seen.foe.join(', ')));
+        const v = luckNow().at.get(at); if (v !== undefined) d.append(el('p', 'soft', `Luck: ${signed(v)} points${Math.abs(v) < 3 ? ', about average.' : v > 0 ? ', better than these two plays usually give you.' : ', worse than these two plays usually give you.'}`)); box.append(d);
       }
     }
-    if (s.replies?.length) box.append(searchAnalysis(s));
+    if (s.net && done) { const p = el('p'); p.style.margin = 0; p.append(sandboxLink(at)); box.append(p); }
+    if (s.replies?.length) box.append(s.net ? likelyReplies(s) : searchAnalysis(s));
   }
   function bar() {
     const v = valueAt(at), b = $('rv-bar'); b.style.visibility = v === null ? 'hidden' : ''; if (v === null) return;
@@ -147,7 +193,7 @@ import {GRADES, chanceAt, chanceNear, grade, happened, linesTo, series, totals} 
     b.setAttribute('aria-label', `Your win chance ${me}%`);
   }
   function tag() {
-    const s = steps[at], g = s && grade(s), t = $('rv-tag'); t.hidden = !g; if (!g) return;
+    const s = steps[at], g = s && grade(s), t = $('rv-tag'); t.hidden = !g || !!quiz; if (t.hidden) return;
     t.replaceChildren(dot(g), el('span', '', s.same || s.loss < 1 ? g.name : `${g.name}  −${s.loss.toFixed(1)}`));
   }
 
@@ -167,19 +213,19 @@ import {GRADES, chanceAt, chanceNear, grade, happened, linesTo, series, totals} 
   $('nv-prev').addEventListener('click', () => go(at - 1)); $('nv-next').addEventListener('click', () => go(at + 1));
   $('nv-play').addEventListener('click', () => { if ($('nv-play').getAttribute('aria-pressed') === 'true') { stop(); drawBoard(); tag(); } else play(); });
   addEventListener('keydown', e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || !steps.length || e.target.closest?.('input,textarea,select')) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || !steps.length || quiz || e.target.closest?.('input,textarea,select')) return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(at - 1); } else if (e.key === 'ArrowRight') { e.preventDefault(); go(at + 1); }
   });
 
   // A new step arrived, or the review is complete.
   function render() {
     $('rv-body').hidden = !steps.length; if (!steps.length) return;
-    summary(); chart(); moves();
+    summary(); wrongs(); chart(); moves();
     if (!battle) go(at); else go(at, {keepBoard: true, keepPlaying: true});
   }
 
   function open(g) {
-    worker?.terminate(); worker = null; stop(); current = g; steps = []; tail = []; at = 0; done = false;
+    worker?.terminate(); worker = null; stop(); current = g; quiz = null; document.body.classList.remove('quiz'); steps = []; tail = []; at = 0; done = false;
     try { battle?.destroy?.(); } catch {} battle = null; $('rv-body').hidden = true; listGames();
     $('rv-title').textContent = 'You vs Discharge';
     $('rv-sub').textContent = (g.result === 'win' ? 'You won' : g.result === 'loss' ? 'Discharge won' : 'Finished') + ' · ' + new Date(g.at).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});

@@ -36,14 +36,14 @@ def apply_practice():
     # Keep the reviewed overlay compact. These files also go in the
     # downloadable source, at the paths the pinned worker build reads.
     for target in ('src/champions-browser/champions.worker.js',
+                   'src/showdown-main.js',
+                   'src/ai.worker.js',
                    'src/ai/champions-team-abilities.mjs',
                    'scripts/lib/champions-team-variety.mjs'):
         shutil.copyfile(ROOT / 'bot-updates/practice' / Path(target).name, SNAPSHOT / target)
-    # Bundle the same credited samples as the team picker, so the default
-    # opponent has no network dependency and the two collections stay in sync.
-    samples = (ROOT / 'web/sample-teams.js').read_text(encoding='utf-8')
-    rows = json.loads(samples.split('window.BATTLE_SAMPLE_TEAMS = ', 1)[1].strip().removesuffix(';'))
-    write_json(SNAPSHOT / 'src/data/champions-practice-teams.json', rows)
+    shutil.copyfile(ROOT / 'bot-updates/practice/ps-rating.js', SNAPSHOT / 'src/core/ps-rating.js')
+    # The 126 teams the prebuilt Champions worker rotates through (the picker's older Reg M-D list).
+    shutil.copyfile(ROOT / 'bot-updates/practice/champions-practice-teams.json', SNAPSHOT / 'src/data/champions-practice-teams.json')
 
 
 def main():

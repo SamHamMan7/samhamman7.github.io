@@ -10,10 +10,13 @@ import mimetypes
 import shutil
 import subprocess
 import zipfile
+import zlib
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / 'dist'
 SNAPSHOT = ROOT / '.snapshot'
+PACK_ALONE = 1024 * 1024  # files this big get an offline pack of their own
+PACK_GROUPS = {'sprites': 12, 'data': 3, 'js': 3, 'fx': 3, 'style': 2}
 
 
 def write_json(path, value):
@@ -156,6 +159,15 @@ def finalize():
             anchor = '<script type="module" src="/main.js"></script>'
             assert html.count(anchor) == 1, 'battle.html main.js script not found'
             html = html.replace(anchor, '<script src="/sample-teams.js"></script>' + anchor, 1)
+        # 3D sprites (web/sprites3d.js) are pictures from Showdown's server: allow pictures from there and nothing else.
+        if '/sprites3d.js' not in html:
+            anchor = '<script src="/sample-teams.js"></script>'
+            assert html.count(anchor) == 1, 'battle.html sample-teams.js script not found'
+            html = html.replace(anchor, '<script src="/sprites3d.js"></script>' + anchor, 1)
+        if 'img-src' not in html:
+            anchor = "default-src 'self' data: blob:;"
+            assert html.count(anchor) == 1, 'battle.html content policy not found'
+            html = html.replace(anchor, anchor + " img-src 'self' data: blob: https://play.pokemonshowdown.com;", 1)
         battle_page.write_text(html, encoding='utf-8')
     metadata_path = SNAPSHOT / 'BROWSER-BOT-UPDATE.json'
     metadata = json.loads(metadata_path.read_text(encoding='utf-8')) if metadata_path.exists() else None
@@ -188,27 +200,36 @@ def finalize():
     for p in files:
         hasher.update(p.relative_to(OUT).as_posix().encode());hasher.update(p.read_bytes())
     version = hasher.hexdigest()[:16]
-    pack_dir = OUT / 'offline-packs';pack_dir.mkdir(exist_ok=True)
-    packs, index = [], {}
-    payload = bytearray()
-    def flush():
-        if not payload: return
-        name=f'{version}-{len(packs)}.bin'
-        (pack_dir / name).write_bytes(payload)
-        packs.append({'url':'/offline-packs/'+name,'bytes':len(payload),'sha256':hashlib.sha256(payload).hexdigest()})
-        payload.clear()
+    # Offline packs are named by their contents, and a file always lands in the same group, so
+    # an update changes only the packs whose files changed. A big file is a pack of its own.
+    # `h` lets the service worker reuse unchanged files from the copy a device already has.
+    pack_dir = OUT / 'offline-packs'
+    if pack_dir.exists(): shutil.rmtree(pack_dir)
+    pack_dir.mkdir()
+    groups = {}
     for p in files:
-        content = p.read_bytes()
-        if payload and len(payload)+len(content)>19*1024*1024: flush()
-        mime = mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
-        if p.suffix in ('.js','.mjs'): mime='text/javascript; charset=utf-8'
-        if p.suffix=='.wasm': mime='application/wasm'
-        if p.suffix=='.html': mime='text/html; charset=utf-8'
-        if p.suffix=='.css': mime='text/css; charset=utf-8'
-        if p.suffix=='.json': mime='application/json'
-        index['/'+p.relative_to(OUT).as_posix()]={'pack':len(packs),'offset':len(payload),'bytes':len(content),'type':mime}
-        payload.extend(content)
-    flush()
+        rel = p.relative_to(OUT)
+        if p.suffix == '.map': continue  # developer source maps: never needed to play
+        name = rel.as_posix()
+        top = rel.parts[0] if len(rel.parts) > 1 else 'site'
+        key = 'file:' + name if p.stat().st_size >= PACK_ALONE else f'{top}:{zlib.crc32(name.encode()) % PACK_GROUPS.get(top, 1):02d}'
+        groups.setdefault(key, []).append(p)
+    packs, index = [], {}
+    for key in sorted(groups):
+        payload = bytearray()
+        for p in groups[key]:
+            content = p.read_bytes()
+            mime = mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
+            if p.suffix in ('.js','.mjs'): mime='text/javascript; charset=utf-8'
+            if p.suffix=='.wasm': mime='application/wasm'
+            if p.suffix=='.html': mime='text/html; charset=utf-8'
+            if p.suffix=='.css': mime='text/css; charset=utf-8'
+            if p.suffix=='.json': mime='application/json'
+            index['/'+p.relative_to(OUT).as_posix()]={'pack':len(packs),'offset':len(payload),'bytes':len(content),'type':mime,'h':hashlib.sha256(content).hexdigest()[:16]}
+            payload.extend(content)
+        sha = hashlib.sha256(payload).hexdigest()
+        (pack_dir / f'{sha[:24]}.bin').write_bytes(payload)
+        packs.append({'url':f'/offline-packs/{sha[:24]}.bin','bytes':len(payload),'sha256':sha})
     write_json(OUT / 'offline-manifest.json', {'version':version,'totalBytes':sum(p['bytes'] for p in packs),'packs':packs,'files':index})
     worker = (ROOT / 'web/sw-template.js').read_text(encoding='utf-8').replace('__VERSION__',version)
     (OUT / 'sw.js').write_text(worker,encoding='utf-8')

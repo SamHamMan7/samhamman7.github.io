@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {createTeamLogic} from '../web/team-logic.js';
-import {engineTeam, metaTeams, proposals, schedule, margin} from '../web/evolve-logic.js';
+import {engineTeam, metaTeams, proposals, schedule, margin, differences} from '../web/evolve-logic.js';
 import {createArena, randomFrom} from '../web/evolve-games.js';
-import {evolve, FINALISTS} from '../web/evolve-run.js';
+import {evolve, compare, latest, timeline, matchups, likely, CHALLENGERS, PATIENCE} from '../web/evolve-run.js';
 
 const read = name => readFileSync(new URL('../web/' + name, import.meta.url), 'utf8');
 const L = createTeamLogic(JSON.parse(read('team-data.json')));
@@ -26,6 +26,7 @@ test('every change touches one slot and keeps the item and species rules', () =>
     const s = p.sets[p.slot]; assert.equal(new Set(s.moves).size, 4, p.text); assert.ok(s.moves.every(m => L.canLearn(s.mon, m)), p.text); assert.ok(s.sp.reduce((a, b) => a + b) <= 66 && Math.max(...s.sp) <= 32);
   }
   assert.ok(proposals(L, mine, {locked: new Set([0, 1, 2])}).every(p => p.slot > 2));
+  const spreads = meta.flatMap(t => proposals(L, t.sets, {swaps: false})).filter(p => p.kind === 'spread'); assert.ok(spreads.length > 5); assert.ok(spreads.every(p => p.sets[p.slot].sp.reduce((a, b) => a + b) <= 66));
   assert.ok(proposals(L, mine, {swaps: false}).every(p => p.kind !== 'swap')); assert.ok(proposals(L, mine, {tweaks: false}).every(p => p.kind === 'swap'));
 });
 
@@ -39,13 +40,32 @@ test('the margin rarely calls equal teams different and finds a clear gain', () 
   assert.ok(wrong <= 12, `wrong ${wrong}`); assert.ok(found >= 392, `found ${found}`);
 });
 
-test('the search finds a change that really wins more, and stops when told', async () => {
-  const good = proposals(L, mine)[7], power = team => team.key === engineTeam(L, good.sets).key ? 0.75 : 0.45;
-  const rng = randomFrom(9), helper = async (kind, {teams, jobs}) => kind === 'check' ? '' : jobs.map(([a]) => kind === 'guess' ? power(teams[a]) + rng() * 0.05 : +(rng() < power(teams[a])));
-  const done = await evolve({L, sets: mine, meta, helpers: [helper, helper], maxGames: 400});
-  assert.equal(done.phase, 'done'); assert.equal(done.rows.length, FINALISTS); assert.equal(done.rows.find(r => r.change.text === good.text).verdict, 'better');
-  let calls = 0; const cut = await evolve({L, sets: mine, meta, helpers: [helper], onUpdate: () => calls++, stopped: () => calls > 3}); assert.equal(cut.phase, 'stopped');
+// A pretend bot: each team has a fixed strength, so the tests know which changes are real.
+const fake = (power, rng) => async (kind, {teams, jobs}) => kind === 'check' ? '' : jobs.map(([a]) => kind === 'guess' ? power(teams[a]) + (rng() - 0.5) * 0.06 : +(rng() < power(teams[a])));
+
+test('generations keep real gains, build on them and record what changed', async () => {
+  const good = proposals(L, mine)[7], better = proposals(L, good.sets).find(c => c.slot !== good.slot && c.kind === 'swap'), a = engineTeam(L, good.sets).key, b = engineTeam(L, better.sets).key;
+  const rng = randomFrom(9), helper = fake(t => t.key === b ? 0.85 : t.key === a ? 0.65 : 0.4, rng), seen = [];
+  const out = await evolve({L, sets: mine, meta, helpers: [helper, helper], games: 120, generations: 6, onUpdate: s => seen.push(s.phase)}), kept = out.gens.filter(g => g.kept >= 0).map(g => g.tried[g.kept].text);
+  assert.deepEqual(kept, [good.text, better.text]); assert.equal(engineTeam(L, latest(out.gens)).key, b); assert.equal(out.phase, 'settled'); assert.equal(out.gens.length, 2 + PATIENCE); assert.ok(seen.includes('guess') && seen.includes('play'));
+  for (const g of out.gens) { assert.equal(g.tried.length, CHALLENGERS); assert.equal(g.tried.filter(t => t.out).length, 2); assert.equal(g.games, 120); assert.equal(g.foes.reduce((x, [, n]) => x + n, 0), 120); assert.equal(g.guess.length, 40); }
+  const all = out.gens.flatMap(g => g.tried.map(t => JSON.stringify(t.sets))); assert.equal(new Set(all).size, all.length, 'nothing is tried twice');
+  const line = timeline(out.gens); assert.equal(line.length, 6); assert.deepEqual(line.map(p => !!p.kept), [false, true, true, false, false, false]); assert.equal(line[0].games, 120); assert.equal(line[2].games, 360); assert.ok(line[0].wins / line[0].games < line[1].wins / line[1].games && line[1].wins / line[1].games < line[2].wins / line[2].games);
+  const m = matchups(out.gens[0]); assert.ok(m.every((x, i) => !i || x.rate >= m[i - 1].rate)); assert.deepEqual(JSON.parse(JSON.stringify(out.gens)), out.gens); // plain data, so it can be saved
+  // Carrying on keeps the history and numbers on from it.
+  const more = await evolve({L, sets: latest(out.gens), meta, helpers: [helper], games: 40, generations: 1, from: out.gens}); assert.equal(more.gens.length, 6); assert.equal(more.gens[5].n, 6); assert.equal(out.gens.length, 5);
+  const c = await compare({L, first: mine, last: latest(out.gens), meta, helpers: [helper], games: 200}); assert.equal(c.first[1], 200); assert.ok(c.mean - c.half > 0);
+});
+test('evolving stops when told and reports a broken team', async () => {
+  const helper = fake(() => 0.5, randomFrom(2)); let calls = 0; const cut = await evolve({L, sets: mine, meta, helpers: [helper], onUpdate: () => calls++, stopped: () => calls > 3}); assert.equal(cut.phase, 'stopped'); assert.equal(cut.gens.length, 0);
   await assert.rejects(evolve({L, sets: mine, meta, helpers: [async () => 'unknown move']}), /unknown move/);
+});
+test('a lucky streak alone is not enough, and more games make a gain count for more', () => {
+  const s = (n, d) => ({n, sum: n * d, squares: n * 0.45}); assert.ok(likely(s(40, 0.05)) < 0); assert.ok(likely(s(40, 0.2)) > 0); assert.ok(likely(s(200, 0.06)) > 0); assert.ok(likely(s(200, 0.15)) > likely(s(40, 0.15))); assert.ok(likely(s(200, 0.15)) < 0.15);
+});
+test('differences name what changed, slot by slot', () => {
+  for (const p of proposals(L, mine)) { const d = differences(L, mine, p.sets); assert.equal(d.length, 1, p.text); assert.equal(d[0].slot, p.slot); assert.ok(d[0].lines.length); assert.equal(!!d[0].was, p.kind === 'swap'); assert.ok(!/undefined|null/.test(d[0].lines.join()), d[0].lines.join()); }
+  assert.deepEqual(differences(L, mine, structuredClone(mine)), []);
 });
 
 test('real practice games finish and read the right winner', {timeout: 120000}, async () => {
@@ -53,6 +73,9 @@ test('real practice games finish and read the right winner', {timeout: 120000}, 
   const a = engineTeam(L, mine), weak = engineTeam(L, mine.map(s => ({...s, item: '', moves: ['protect', '', '', ''], sp: [0, 0, 0, 0, 0, 0]})));
   assert.equal(arena.supports(a), ''); for (const t of meta) assert.equal(arena.supports(engineTeam(L, t.sets)), '', t.id);
   const g = await arena.guess(a, engineTeam(L, meta[0].sets)); assert.ok(g > 0 && g < 1);
+  const plan = await arena.plan(a, engineTeam(L, meta[0].sets)); assert.equal(plan.best.length, 3); assert.equal(new Set(plan.best.map(b => String(b.lead))).size, 3); assert.ok(plan.best.every(b => new Set([...b.lead, ...b.back]).size === 4 && b.win > 0 && b.win < 1)); assert.ok(Math.abs(plan.brought.reduce((x, y) => x + y) - 4) < 1e-6);
+  // The live board always shows the tested team as `mine`, in either seat, with the Pokemon it brought.
+  for (const seed of [10, 11]) { const boards = []; await arena.play([{a, b: weak, seed}], {onBoard: b => boards.push(b)}); assert.ok(boards.length > 1); for (const b of boards) { assert.equal(new Set(b.mine.mons.map(m => m.slot)).size, 4); assert.ok(b.mine.mons.every(m => m.hp >= 0 && m.hp <= 1)); } assert.ok(boards.at(-1).theirs.mons.every(m => m.hp === 0)); assert.ok(boards.flatMap(b => b.moves).some(m => m.mine && m.move !== 'Protect')); assert.ok(boards.flatMap(b => b.moves).filter(m => !m.mine).every(m => ['Protect', 'Struggle'].includes(m.move)), JSON.stringify(boards.flatMap(b => b.moves).filter(m => !m.mine))); }
   // Both seats (odd and even seeds) against a team that can only use Protect.
   assert.deepEqual(await arena.play([{a, b: weak, seed: 10}, {a, b: weak, seed: 11}, {a: weak, b: a, seed: 12}, {a: weak, b: a, seed: 13}]), [1, 1, 0, 0]);
 });

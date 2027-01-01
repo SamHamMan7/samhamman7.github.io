@@ -170,8 +170,37 @@ Those and the current team then play the same opponents with the same seeds, bot
 Workers (`web/evolve.worker.js`). "Better" and "Worse" appear only when a margin that allows for looking after
 every batch and for testing several changes excludes zero (at most a 5% chance of any wrong call per run); otherwise it
 says "Not sure". The weakest changes are set aside after 120, 240 and 360 games. `web/evolve-logic.js` has the changes, opponents and margin, `web/evolve-games.js` the games,
-`web/evolve-run.js` the search and `web/team-evolve.js` the tab. Stat points alone are not tried yet, and the
+`web/evolve-run.js` the search and `web/team-evolve.js` the tab. The
 results are the bot's games, not a person's.
+
+**Test** plays the team against 40 tournament teams and gives a plan (leads, bring, what to expect) for any one of them
+(`web/team-test.js`). Evolve shows one game live, builds on each clear win for up to six rounds, and also tries published spreads.
+
+**Offline updates.** Offline packs are named by their contents (`finalize` in `assemble.py`), so a release makes devices fetch
+only changed files; `web/sw-template.js` rebuilds changed packs from the old copy, checks them, then deletes the old files.
+
+**Battle page.** Its source is `bot-updates/practice/showdown-main.js`. Reg M-D has two formats over one team list: OTS (open team sheets)
+and CTS (closed). *Back* withdraws your choice until the bot has made its own: the Champions worker (or the page, in singles)
+holds the choice and the bot never sees it. On closed sheets, *Predicted sets* (`web/predict-sets.js`) guesses each foe's set from
+`web/team-data.json` and the public battle lines only.
+
+**Ratings and levels.** `bot-updates/practice/ps-rating.js` follows Showdown's ladder formulas (Elo from 1000, Glicko-1, GXE; no
+inactivity decay). The bot is paired within 60 points of you. Its full strength is placed at 1650, which is an estimate. Below
+that, some choices are swapped for what players of that rating tend to click (`web/openvgc/skill.js`, rates from 1,417 public rated
+replays). The Elo cost of each level was measured in bot games for Champions; the singles levels are rough.
+
+**Look-ahead.** At full strength the bot plays its likeliest options out one turn (`Thinker` in `web/openvgc/lookahead.js`) after
+replacing everything it has not been shown with guesses from public usage. It won 316 of 536 games against the network alone.
+
+**3D sprites** (`web/sprites3d.js`) are streamed from play.pokemonshowdown.com when online, with the bundled 2D ones as fallback.
+
+**Sandbox.** `web/sandbox.html` and `web/openvgc/sandbox.js`: play one side against the network, set crits, rolls, hits and side
+effects, type exact HP to set up a position, see its move chances, and go back a turn.
+
+**Game review.** `web/openvgc/analysis.js` replays the record and asks the practice network for both sides' move chances. Each of your
+options is played out one turn in the simulator (`web/openvgc/lookahead.js`) against the likely replies and scored by the network,
+averaged over both seats. On 310 decisions from 35 bot games its first guess at the reply was the move played 89% of the time; the old
+search managed 24%. Win-chance accuracy was about the same (Brier 0.18). To rebuild `web/champions.worker.js`, see openvgc/README.md, step 4.
 
 Tests: `node --test tests/team-builder.test.mjs tests/team-evolve.test.mjs`. `node preview-local.mjs` serves `web/` over `dist/` on this
 computer without a build. It skips the lock screen, so use it only for local work.

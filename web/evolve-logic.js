@@ -36,6 +36,9 @@ export function proposals(L, sets, {locked = new Set(), swaps = true, tweaks = t
       const set = {...clone(cur), item, ability: ability || cur.ability, nature, moves: [0, 1, 2, 3].map(i => list[i] || '')};
       set.sp = L.pointsFor(set).sp; add(slot, set, 'set', `${name(cur)}: ${L.items[item].n} set`);
     }
+    // Spreads other players published for the same item.
+    for (const [nature, , sp] of (m.sv || []).filter(([nature, item, sp]) => item === cur.item && (nature !== cur.nature || sp.some((v, i) => v !== cur.sp[i]))).slice(0, 2))
+      add(slot, {...clone(cur), nature, sp: [...sp]}, 'spread', `${name(cur)}: ${sp.map((v, i) => v ? `${v} ${['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'][i]}` : '').filter(Boolean).join(' / ')}, ${nature}`);
     const share = new Map(m.u.moves), weakest = cur.moves.map((x, i) => [share.get(x) || 0, i]).filter(([, i]) => cur.moves[i] !== 'protect').sort((a, b) => a[0] - b[0])[0];
     if (!weakest) return;
     const vest = cur.item === 'assaultvest', choice = /^choice/.test(cur.item);
@@ -62,4 +65,20 @@ export function margin({n, sum, squares}, alpha = 0.05, plan = 400) {
   if (n < 20) return {mean: n ? sum / n : 0, half: 1};
   const mean = sum / n, variance = Math.max(0.02, squares / n - mean * mean), a = Math.log(1 / alpha), rho = plan / (2 * a + Math.log(1 + 2 * a));
   return {mean, half: Math.min(1, Math.sqrt(variance * (n + rho) / n ** 2 * (2 * a + Math.log((n + rho) / rho))))};
+}
+
+/** What changed between two versions of a team, slot by slot: [{slot, mon, was, lines}]. `was` is set when the Pokemon itself changed. */
+export function differences(L, before, after) {
+  const item = s => s.item ? L.items[s.item].n : 'no item', move = id => L.moves.get(id).n, spread = s => s.sp.map((v, i) => v ? `${v} ${['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'][i]}` : '').filter(Boolean).join(' / ') || 'none';
+  return after.flatMap((b, slot) => {
+    const a = before[slot]; if (!a || JSON.stringify(a) === JSON.stringify(b)) return [];
+    if (a.mon !== b.mon) return [{slot, mon: b.mon, was: a.mon, lines: [`${item(b)}, ${L.abilities[b.ability].n}`, b.moves.filter(Boolean).map(move).join(', ')]}];
+    const out = a.moves.filter(m => m && !b.moves.includes(m)), into = b.moves.filter(m => m && !a.moves.includes(m)), lines = [];
+    if (a.item !== b.item) lines.push(`${item(a)} → ${item(b)}`);
+    if (a.ability !== b.ability) lines.push(`${L.abilities[a.ability].n} → ${L.abilities[b.ability].n}`);
+    if (out.length || into.length) lines.push(`${out.map(move).join(', ') || 'empty'} → ${into.map(move).join(', ') || 'empty'}`);
+    if (a.nature !== b.nature) lines.push(`${a.nature} → ${b.nature}`);
+    if (String(a.sp) !== String(b.sp)) lines.push(`Points: ${spread(b)}`);
+    return lines.length ? [{slot, mon: b.mon, was: null, lines}] : [];
+  });
 }

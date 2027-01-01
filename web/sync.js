@@ -9,6 +9,7 @@
 (() => {
   'use strict';
   const SYNC_URL = ''; // the deployed worker, e.g. 'https://my-site-sync.NAME.workers.dev' (see sync-worker/README.md)
+  const DEPLOY = 'https://deploy.workers.cloudflare.com/?url=https://github.com/SamHamMan7/samhamman7.github.io/tree/main/sync-worker';
   const SALT = 'vevKthX-ig-gK-3jKIi56A';
   const ITERATIONS = 600000;
   const AAD = new TextEncoder().encode('site-sync-v1');
@@ -110,7 +111,11 @@
   const forgetKeys = () => idb('readwrite', s => s.delete('owner')).catch(() => null);
 
   // ---- state shown in Settings ----
-  const state = {configured: !!SYNC_URL, busy: false, note: '', conflict: null, remembered: false};
+  // The address in this file, or one pasted in Settings on this device. Only a workers.dev address is taken.
+  const URL_KEY = 'site-sync-url', valid = u => /^https:\/\/[a-z0-9.-]+\.workers\.dev$/i.test(u);
+  const server = () => { const own = ls.get(URL_KEY) || ''; return SYNC_URL || (valid(own) ? own : ''); };
+  function setServer(text) { const u = String(text).trim().replace(/\/+$/, ''); if (!valid(u)) return false; ls.set(URL_KEY, u); state.configured = true; changed(); return true; }
+  const state = {configured: !!server(), busy: false, note: '', conflict: null, remembered: false};
   const listeners = new Set();
   const changed = () => { for (const fn of listeners) try { fn(state); } catch {} };
   const say = note => { state.note = note; changed(); };
@@ -118,7 +123,7 @@
   const when = t => new Date(t).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
 
   async function remote() {
-    const r = await fetch(SYNC_URL + '/blob', {cache: 'no-store', headers: await readHeaders(keys.signer), signal: AbortSignal.timeout(8000)});
+    const r = await fetch(server() + '/blob', {cache: 'no-store', headers: await readHeaders(keys.signer), signal: AbortSignal.timeout(8000)});
     if (!r.ok) throw new Error('The sync server answered ' + r.status + '.');
     return r.json();
   }
@@ -135,7 +140,7 @@
     const bytes = await encrypt({savedAt: Date.now(), items}, keys.aes);
     if (bytes.length > MAX_BYTES) { say(`Too much to sync: ${(bytes.length / 1048576).toFixed(1)} MB, the limit is 2 MB.`); return false; }
     const body = await buildPut(base + 1, bytes, keys.signer);
-    const r = await fetch(SYNC_URL + '/blob', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), keepalive: bytes.length < 60000, signal: AbortSignal.timeout(8000)});
+    const r = await fetch(server() + '/blob', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), keepalive: bytes.length < 60000, signal: AbortSignal.timeout(8000)});
     if (r.status === 409) return 'conflict';
     if (!r.ok) { let e = ''; try { e = (await r.json()).error; } catch {} throw new Error(e || 'The sync server answered ' + r.status + '.'); }
     writeMeta({version: body.version, hash: await digest(items), at: Date.now()});
@@ -169,13 +174,26 @@
       say('Sync failed: ' + (e && e.message ? e.message : 'no connection') + ' Your data is still on this device.');
     } finally { state.busy = false; changed(); }
   }
+  // Teams from the copy that is about to be replaced are kept next to the ones that replace it.
+  function mergeTeams(raw) {
+    const mine = (ls.get('showdown_teams') || '').split('\n').filter(Boolean), have = new Set(mine), heads = new Set(mine.map(l => l.slice(0, l.indexOf('|')))); let added = 0;
+    for (const line of String(raw || '').split('\n').filter(Boolean)) {
+      if (have.has(line)) continue;
+      const bar = line.indexOf('|'), head = line.slice(0, bar); let name = head; for (let i = 2; heads.has(name); i++) name = `${head} (${i})`;
+      const kept = name + line.slice(bar); mine.push(kept); have.add(kept); heads.add(name); added++;
+    }
+    if (added) ls.set('showdown_teams', mine.join('\n'));
+    return added;
+  }
   async function resolve(choice) {
     const c = state.conflict; state.conflict = null; hideConflict();
     if (!c) return;
     state.busy = true; changed();
     try {
-      if (choice === 'pull') await pull(c.record);
-      else if (await push(c.record.version) === 'conflict') {
+      const before = ls.get('showdown_teams');
+      if (choice === 'pull') { await pull(c.record, false); mergeTeams(before); setTimeout(() => location.reload(), 600); return; }
+      mergeTeams((await decrypt(unb64u(c.record.ciphertext), keys.aes)).items?.showdown_teams);
+      if (await push(c.record.version) === 'conflict') {
         state.conflict = {...c, record: await remote()};
         showConflict();
       }
@@ -230,7 +248,15 @@
       const field = (title, ...nodes) => { const f = document.createElement('div'); f.className = 'field'; const s = document.createElement('span'); s.textContent = title; f.append(s, ...nodes); box.append(f); return f; };
       const note = text => { const n = document.createElement('p'); n.className = 'field-note'; n.textContent = text; return n; };
       const btn = (text, primary, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (primary ? ' primary' : ''); b.textContent = text; b.addEventListener('click', fn); return b; };
-      if (!state.configured) { field('Sync', note('Sync not set up yet. Your data stays in this browser. (The owner can turn it on: see sync-worker/README.md.)')); return; }
+      if (!state.configured) {
+        if (!isOwner()) { field('Sync', note('Your data stays in this browser.')); return; }
+        const a = document.createElement('a'); a.className = 'btn'; a.href = DEPLOY; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = '1. Set up my server';
+        const label = document.createElement('label'); label.textContent = '2. Paste its address'; const input = document.createElement('input'); input.type = 'url'; input.placeholder = 'https://my-site-sync.NAME.workers.dev'; input.autocomplete = 'off'; label.append(input);
+        const status = note(''); status.setAttribute('role', 'status');
+        const use = btn('Use this server', true, () => { if (!setServer(input.value)) status.textContent = 'That isn’t a workers.dev address. It looks like https://my-site-sync.NAME.workers.dev'; });
+        const row = document.createElement('div'); row.className = 'row'; row.append(use);
+        field('Sync', note('Save your teams and everything else on your own free Cloudflare server, encrypted with your passphrase. Your data stays in this browser until you do.'), a, label, row, status); return;
+      }
       if (!isOwner()) { field('Sync', note('Sync is for the owner. As an invited visitor, what you do here stays in this browser only.')); return; }
       const meta = readMeta();
       const status = note(state.busy ? 'Syncing…' : state.note || (meta.version ? 'Last synced ' + when(meta.at || Date.now()) + '.' : 'Not synced from this device yet.'));
@@ -274,6 +300,6 @@
     setInterval(() => { if (!document.hidden && keys && !state.conflict) syncNow({quiet: true}); }, 180000);
   }
 
-  window.SiteSync = {configured: state.configured, state, renderPane, boot, syncNow, enable, forget, on: fn => listeners.add(fn),
-    deriveKey, encrypt, decrypt, buildPut, message, readHeaders, snapshot};
+  window.SiteSync = {get configured() { return state.configured; }, setServer, state, renderPane, boot, syncNow, enable, forget, on: fn => listeners.add(fn),
+    deriveKey, encrypt, decrypt, buildPut, message, readHeaders, snapshot, mergeTeams, active: () => !!keys, lastSaved: () => readMeta().at || 0};
 })();

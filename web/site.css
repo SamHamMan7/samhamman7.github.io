@@ -641,3 +641,11 @@ a.button.primary, a.button.primary:hover { color: var(--on-accent); }
 .btn-icon svg { width: 18px; height: 18px; }
 .team-form { grid-template-columns: minmax(0, 1fr); }
 .team-row select { min-width: 0; max-width: 100%; }
+
+/* My teams: published team search */
+#team-samples { margin-top: 20px; } #team-samples h3 { margin: 0; } #team-sample-search { width: 100%; min-width: 0; }
+.team-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: thin; }
+.team-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 2px 12px 2px 6px; font-size: 13.5px; border-radius: 999px; }
+.team-chip[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.team-pic { width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; } .team-pics { display: flex; flex-wrap: wrap; }
+.team-sample { flex-wrap: wrap; } .team-sample .team-main { flex: 1 1 260px; } .team-sample .small { margin: 0; } .team-acts { display: flex; gap: 6px; }
