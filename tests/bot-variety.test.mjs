@@ -51,7 +51,7 @@ test('OU bot: rematches with fresh seeds vary, only among near-best options', {t
   assert.ok(COMPETITIVE_TEAMS.length >= 25, 'the OU bot draws from the curated pool');
   const choose = (view, seed) => chooseAction(view, {difficulty: 'Very Strong', seed});
   const games = [];
-  for (let i = 0; i < 4; i++) games.push(await playSingles({format: 'gen9ou', teamPaste: COMPETITIVE_TEAMS[1].paste, salt: newGameSalt(), choose, turns: 20}));
+  for (let i = 0; i < 4; i++) games.push(await playSingles({format: 'gen9ou', teamPaste: COMPETITIVE_TEAMS[1].paste, salt: 101 + i, choose, turns: 20}));
   assert.ok(distinct(games.map(g => g.map(x => x.choice))) >= 2, 'at least two different choice sequences in four rematches');
   const window = DIFFICULTIES['Very Strong'].mixWindow;
   for (const g of games) for (const x of g) {

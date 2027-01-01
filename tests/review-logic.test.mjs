@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chanceAt, chanceNear, grade, happened, linesTo, series, totals} from '../web/review-logic.js';
+import {chanceAt, chanceNear, grade, happened, linesTo, luck, planGrid, retries, series, totals} from '../web/review-logic.js';
 
 const move = (loss, best = 60, extra = {}) => ({kind: 'move', turn: 1, same: loss === 0, loss, yours: {label: 'a', chance: best - loss}, bot: {label: 'b', chance: best}, lines: [], ...extra});
 
@@ -38,4 +38,18 @@ test('lines and actions come from the right stretch of the log', () => {
   assert.deepEqual(linesTo(steps, tail, 2), ['a', 'b', ...tail]);
   const seen = happened(steps, tail, 1);
   assert.equal(seen.you.length, 1); assert.equal(seen.foe.length, 1);
+});
+
+test('luck compares each turn with its average, and the last one with the result', () => {
+  const steps = [{kind: 'preview', yours: {}}, {...move(0), chance: 50, even: 52}, {...move(0), turn: 2, chance: 60, even: 55}, {...move(0), turn: 3, chance: 40, even: 70}];
+  const l = luck(steps, 'win'); assert.deepEqual(l.turns.map(t => [t.turn, t.value]), [[1, 8], [2, -15], [3, 30]]); assert.equal(l.total, 23); assert.equal(luck(steps, '').n, 2); assert.equal(luck([], 'win').total, 0);
+});
+test('the plan grid takes the two best plans and the two likeliest replies', () => {
+  const s = {...move(5), net: true, rows: [{label: 'x', chance: 40, share: 10, grid: [30, 60, 1]}, {label: 'y', chance: 55, share: 50, grid: [50, 61, 2], you: true}, {label: 'z', chance: 52, share: 5, grid: [52, 50, 3]}], replies: [{label: 'r1', share: 60}, {label: 'r2', share: 20}, {label: 'r3', share: 5}]};
+  const g = planGrid(s); assert.deepEqual(g.plans.map(p => p.label), ['y', 'z']); assert.deepEqual(g.cells, [[50, 61], [52, 50]]); assert.deepEqual(g.replies.map(r => r.label), ['r1', 'r2']); assert.equal(planGrid({...s, replies: s.replies.slice(0, 1)}), null); assert.equal(planGrid({kind: 'preview'}), null);
+});
+test('mistakes come back as puzzles with one best answer and no order that gives it away', () => {
+  const rows = ['a', 'b', 'c', 'd'].map((label, i) => ({label, chance: 60 - i * 6, you: i === 2})), steps = [move(0), {...move(12), net: true, rows}, {...move(1), net: true, rows}], q = retries(steps);
+  assert.equal(q.length, 1); assert.equal(q[0].i, 1); assert.equal(q[0].options.length, 4); assert.equal(q[0].options.filter(o => o.loss === 0).length, 1); assert.equal(q[0].options.find(o => o.you).loss, 12);
+  const first = new Set(Array.from({length: 24}, (_, i) => retries([...Array(i).fill(move(0)), {...move(12), net: true, rows}])[0].options[0].label)); assert.ok(first.size > 1);
 });

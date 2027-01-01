@@ -135,3 +135,20 @@ test('owner sign-in restores a new browser before the dashboard initializes', as
   await loadClient({url, siteGate: opens('invite'), fetch, storage: {}}).boot();
   assert.equal(requests.length, 3);
 });
+
+test('replacing one copy with another never loses a team', () => {
+  const storage = {showdown_teams: 'f]A|1\nf]B|2'}, S = loadClient({storage});
+  assert.equal(S.mergeTeams('f]B|2\nf]A|9\nf]C|3'), 2);
+  assert.equal(storage.showdown_teams, 'f]A|1\nf]B|2\nf]A (2)|9\nf]C|3');
+  assert.equal(S.mergeTeams('f]B|2'), 0);
+  assert.equal(S.mergeTeams(null), 0);
+});
+
+test('a server address pasted in Settings is used only when it is a workers.dev address', () => {
+  const storage = {}, S = loadClient({storage});
+  assert.equal(S.configured, false);
+  for (const bad of ['', 'http://a.workers.dev', 'https://evil.example/workers.dev', 'https://a.workers.dev.evil.com']) assert.equal(S.setServer(bad), false, bad);
+  assert.equal(S.setServer(' https://my-site-sync.sam.workers.dev/ '), true);
+  assert.equal(S.configured, true); assert.equal(storage['site-sync-url'], 'https://my-site-sync.sam.workers.dev');
+  assert.equal(loadClient({storage: {...storage}}).configured, true); assert.ok(!('site-sync-url' in S.snapshot()));
+});

@@ -1,7 +1,7 @@
 // Practice games for the team builder's Evolve tab: the site's openVGCengine build and policy (web/openvgc, MIT,
 // HibikiDev) play both teams. No page code here, so tests can run it in Node. Open team sheets, best of one.
 import {selectActions} from './openvgc/policy-glue.js';
-import {valueProbs, valueDraw, VALUE_BRING_TEMP} from './openvgc/preview.js';
+import {valueProbs, valueDraw, VALUE_BRING_TEMP, OUTCOME_SEQ} from './openvgc/preview.js';
 import {sheetTokens} from './openvgc/sheets.js';
 import {D_STATE} from './openvgc/onnx-net.js';
 
@@ -22,7 +22,7 @@ function batched(run) {
   const channel = new MessageChannel(); channel.port1.onmessage = flush; channel.port1.unref?.();
   return (...args) => new Promise((resolve, reject) => { if (queue.push({args, resolve, reject}) === 1) { channel.port1.ref?.(); channel.port2.postMessage(0); } });
 }
-function batchNet(ort, sessions) {
+export function batchNet(ort, sessions) {
   const tensor = (type, make, rows, dims) => { const one = dims.reduce((a, b) => a * b, 1), data = new make(rows.length * one); rows.forEach((r, i) => data.set(r, i * one)); return new ort.Tensor(type, data, [rows.length, ...dims]); };
   const encode = batched(async jobs => {
     const obs = jobs.map(j => j[0]), r = await sessions.encode.run({
@@ -60,10 +60,28 @@ export function createArena({ve, net, bringNet, ort}, {side = 16} = {}) {
   /** The bot's guess, before any game, of how often `mine` beats `foe`. */
   async function guess(mine, foe) { return (await preview(mine, foe)).win; }
 
+  /** What the bot would bring against `foe`, and what it expects from them. Numbers are sheet positions (0-5). */
+  async function plan(mine, foe) {
+    const [a, b] = [await preview(mine, foe), await preview(foe, mine)], pair = (x, y) => [Math.min(x, y), Math.max(x, y)], best = [], leads = new Map(), brought = new Array(6).fill(0);
+    for (const o of a.logits.map((_, i) => i).sort((x, y) => a.logits[y] - a.logits[x])) {
+      const s = OUTCOME_SEQ[o], lead = pair(s[0], s[1]); if (best.some(x => String(x.lead) === String(lead))) continue;
+      best.push({lead, back: pair(s[2], s[3]), win: sigmoid(a.logits[o])}); if (best.length === 3) break;
+    }
+    b.share.forEach((p, o) => { const s = OUTCOME_SEQ[o], k = String(pair(s[0], s[1])); leads.set(k, (leads.get(k) || 0) + p); for (const i of s) brought[i] += p; });
+    return {win: a.win, best, brought, leads: [...leads].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, p]) => ({lead: k.split(',').map(Number), p}))};
+  }
+
   /** jobs: [{a, b, seed}]. Resolves to one result per job, for team a: 1 win, 0 loss, 0.5 draw, null when the engine failed. */
-  async function play(jobs, {onResult = () => {}, stopped = () => false} = {}) {
+  // onBoard gets one of the games after every turn, so the page can show it being played.
+  async function play(jobs, {onResult = () => {}, onBoard = null, stopped = () => false} = {}) {
     const results = new Array(jobs.length).fill(null), n = Math.min(side, jobs.length); let next = 0;
-    let pool, ids, games;
+    let pool, ids, games, shown = null;
+    function board() {
+      let i = games.indexOf(shown); if (i < 0) { i = games.findIndex(Boolean); if (i < 0) return; shown = games[i]; shown.cursor = 0; }
+      const s = pool.inspect(i), mine = shown.flip, fresh = s.cursor - (shown.cursor || 0), events = fresh > 0 ? s.events.slice(-fresh) : []; shown.cursor = s.cursor; // the engine keeps only the latest events
+      const side = k => ({mons: s.sides[k].mons.map((m, at) => ({slot: shown.bring[k][at], hp: m.max_hp ? m.hp / m.max_hp : 0, on: s.sides[k].active.slice(0, 2).includes(at), mega: m.species.includes('-Mega')}))});
+      onBoard({at: shown.at, turn: s.turn, over: s.winner !== null, mine: side(mine), theirs: side(1 - mine), moves: events.filter(e => e[0] === 1 && e[5]).map(e => ({mine: (e[1] >> 2) === mine, slot: shown.bring[e[1] >> 2][e[1] & 3], move: e[5]}))});
+    }
     const open = () => { pool = new ve.BattlePool(n); ids = new Map(); games = new Array(n).fill(null); };
     const register = team => { let id = ids.get(team.key); if (id === undefined) ids.set(team.key, id = pool.register_team(team.sets)); return id; };
     async function deal(slot) {
@@ -87,7 +105,7 @@ export function createArena({ve, net, bringNet, ort}, {side = 16} = {}) {
           r.actions.forEach(([a, m], k) => { out[i * 8 + s * 4 + k * 2] = a; out[i * 8 + s * 4 + k * 2 + 1] = m ? 1 : 0; });
         })));
         pool.step(out, games.flatMap((g, i) => g ? [i] : []));
-        pool.status(status); const after = pool.turns();
+        pool.status(status); const after = pool.turns(); if (onBoard) try { board(); } catch {}
         for (let i = 0; i < n; i++) {
           const g = games[i]; if (!g || (status[i] === -1 && after[i] <= MAX_TURNS)) continue;
           const w = status[i]; results[g.at] = w === 0 || w === 1 ? (w === g.flip ? 1 : 0) : 0.5; onResult(g.at, results[g.at]); await deal(i);
@@ -101,5 +119,5 @@ export function createArena({ve, net, bringNet, ort}, {side = 16} = {}) {
     try { pool.free(); } catch {}
     return results;
   }
-  return {preview, guess, play, supports(team) { const p = new ve.BattlePool(1); try { p.register_team(team.sets); return ''; } catch (e) { return e.message; } finally { p.free(); } }};
+  return {preview, guess, plan, play, supports(team) { const p = new ve.BattlePool(1); try { p.register_team(team.sets); return ''; } catch (e) { return e.message; } finally { p.free(); } }};
 }

@@ -2,6 +2,7 @@
 // the Showdown validator inside the Champions worker the battle page already uses.
 import {createTeamLogic, FORMAT, STAT, MAX_POINTS, MAX_STAT, toID} from './team-logic.js';
 import {createEvolve} from './team-evolve.js';
+import {createTest} from './team-test.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, ...kids) => { const x = document.createElement(tag); if (cls) x.className = cls; x.append(...kids.filter(k => k !== null && k !== undefined && k !== '')); return x; };
@@ -177,7 +178,7 @@ function pointsField(set, m, mega) {
 }
 
 // ---- the help side ----
-const VIEWS = {partners: 'Partners', matchups: 'Matchups', teams: 'Similar teams', evolve: 'Evolve'};
+const VIEWS = {partners: 'Partners', matchups: 'Matchups', teams: 'Similar teams', test: 'Test', evolve: 'Evolve'};
 function reasonText(r) {
   if (r.kind === 'use') return `On ${pct(r.share)} of tournament teams.`;
   if (r.kind === 'with') return `On ${pct(r.share)} of teams with ${r.names.length > 1 ? r.names.slice(0, -1).join(', ') + ' and ' + r.names.at(-1) : r.names[0]} (${r.both} of ${r.n}).`;
@@ -237,6 +238,12 @@ function renderEvolve() {
     use: change => { keep(); state.sets = structuredClone(change.sets); slot = change.slot; changed(); say(`${change.text}: done.`, true); }});
   return evolver.view();
 }
+let tester = null;
+function renderTest() {
+  tester ||= createTest(L, {el, button, sprite, samples, team: () => state.sets, legal: () => !!verdict?.errors && !verdict.errors.length, checking: () => state.sets.length === 6 && !verdict,
+    pickFoe: done => pickTeam('Plan against', t => done({id: t.id || '', name: t.name, credit: t.credit, sets: L.unpack(t.packed).sets}), t => L.unpack(t.packed).sets.length === 6)});
+  return tester.view();
+}
 // Built once, then only the pressed state changes, so glass.js can slide its highlight.
 function seg(box, entries, current, onPick) {
   if (!box.querySelector('button')) box.append(...entries.map(([k, label]) => { const b = button('', () => onPick(k), label); b.dataset.k = k; return b; }));
@@ -244,13 +251,13 @@ function seg(box, entries, current, onPick) {
 }
 function renderSide() {
   seg($('tb-seg'), Object.entries(VIEWS), view, k => { view = k; if (tab !== 'set') tab = k; render(); });
-  seg($('tb-tabs'), [['set', 'Set'], ['partners', 'Partners'], ['matchups', 'Matchups'], ['teams', 'Teams'], ['evolve', 'Evolve']], tab, k => {
+  seg($('tb-tabs'), [['set', 'Set'], ['partners', 'Partners'], ['matchups', 'Matchups'], ['teams', 'Teams'], ['test', 'Test'], ['evolve', 'Evolve']], tab, k => {
     tab = k; if (k !== 'set') view = k; render();
     const top = scrollY + document.querySelector('.tb-main').getBoundingClientRect().top - $('tb-tabs').offsetHeight - 16; // start each tab at its top
     if (scrollY > top) scrollTo({top});
   });
   $('tb').dataset.tab = tab;
-  $('tb-view').replaceChildren(...{partners: renderPartners, matchups: renderMatchups, teams: renderTeams, evolve: renderEvolve}[view]().filter(Boolean));
+  $('tb-view').replaceChildren(...{partners: renderPartners, matchups: renderMatchups, teams: renderTeams, test: renderTest, evolve: renderEvolve}[view]().filter(Boolean));
 }
 
 // ---- legality: one question at a time to the validator, always about the newest team ----
@@ -290,6 +297,7 @@ function renderStatus() {
   $('tb-errors').hidden = !lines.length; $('tb-errors').replaceChildren(...lines.map(([c, t]) => el('li', c, t)));
   $('tb-fill').hidden = !n || n === 6; $('tb-copy').disabled = !n; $('tb-save').disabled = !n; $('tb-play').disabled = n < 6 || !verdict || errors.length > 0;
   if (view === 'evolve') evolver?.refresh();
+  if (view === 'test') tester?.refresh();
 }
 
 function render() { renderSlots(); renderSet(); renderSide(); renderStatus(); }
@@ -351,7 +359,9 @@ function save() {
   if (!store.set(SAVED, lines.join('\n'))) { say('This browser wouldn’t save it. Copy the text instead.'); return false; }
   state.savedAs = full; state.name = full.slice(folder.length); $('tb-name').value = state.name; store.set(DRAFT, JSON.stringify(state));
   const a = el('a', '', 'battle page'); a.href = './battle.html';
-  $('tb-msg').replaceChildren(`${at >= 0 ? 'Updated' : 'Saved'} “${state.name}” in this browser. It’s in the team list on the `, a, '.');
+  const where = el('span', ''), S = window.SiteSync;
+  $('tb-msg').replaceChildren(`${at >= 0 ? 'Updated' : 'Saved'} “${state.name}” in this browser. It’s in the team list on the `, a, '. ', where);
+  if (S?.active()) { where.textContent = 'Saving to your server…'; S.syncNow({quiet: true, reload: false}).then(() => { where.textContent = /failed/i.test(S.state.note) ? S.state.note : S.state.conflict ? '' : 'Saved to your server too.'; }); }
   return true;
 }
 $('tb-save').addEventListener('click', save);
@@ -359,16 +369,18 @@ $('tb-play').addEventListener('click', () => { if (save()) location.href = './ba
 // The validator puts details such as "(You have more than 1 Focus Sash)" on a line of their own.
 function joinNotes(errors) { const out = []; for (const e of errors) { if (out.length && /^\s*\(/.test(e)) out[out.length - 1] += ' ' + e.trim(); else out.push(e); } return out; }
 function openSaved(t) { if (load(L.unpack(t.packed), t.name, `“${t.name}” opened.`)) { state.savedAs = t.full; store.set(DRAFT, JSON.stringify(state)); } else say('That team has no Reg M-D Pokémon in it.'); }
-$('tb-open').addEventListener('click', () => {
-  const own = mine(), list = [...own.map(t => ({name: t.name || 'Untitled', packed: t.packed, sub: 'Saved in this browser', go: () => openSaved(t)})),
-    ...samples().filter(t => t.format === FORMAT && t.credit).map(t => ({name: t.name, packed: t.packed, sub: 'Published team', go: () => load(L.unpack(t.packed), t.name, `${t.id} loaded.`)}))];
-  pick({title: 'Open a team', placeholder: 'Team name or Pokémon', note: 'Published teams are from the VGCPastes Repository.', onPick: go => go(),
+$('tb-open').addEventListener('click', () => pickTeam('Open a team', t => t.credit ? load(L.unpack(t.packed), t.name, `${t.id} loaded.`) : openSaved(t)));
+function pickTeam(title, done, fits = () => true) {
+  const list = [...mine().filter(fits).map(t => ({name: t.name || 'Untitled', packed: t.packed, sub: 'Saved in this browser', go: () => done(t)})),
+    ...samples().filter(t => t.format === FORMAT && t.credit && fits(t)).map(t => ({name: t.name, packed: t.packed, sub: `Reg ${t.reg}`, go: () => done(t)}))];
+  pick({title, placeholder: 'Team name or Pokémon', note: 'Published teams are from the VGCPastes Repository.', onPick: go => go(),
     list: list.map(t => { const line = t.packed.split(']').map(p => { const f = p.split('|'); return L.find(f[1] || f[0]); }).filter(Boolean); return {name: t.name, value: t.go, find: toID(t.name) + ' ' + line.map(m => toID(nameOf(m.mon))).join(' '), draw: () => [el('span', 'grow', t.name, el('span', 'small', t.sub), el('span', 'tb-line', ...line.map(m => sprite(m.mon, 's32'))))]}; })});
-});
+}
 $('tb-new').addEventListener('click', () => { if (!state.sets.length && !state.name) return pickMon(0); keep(); state = {name: '', savedAs: '', sets: []}; slot = 0; tab = 'set'; changed(); say('Started a new team.', true); });
 $('tb-fill').addEventListener('click', () => { keep(); const had = state.sets.length; state.sets = L.fill(state.sets); changed(); say(`Added ${state.sets.slice(had).map(s => nameOf(s.mon)).join(', ')}. These are suggestions from tournament teams, so check that the plan suits you.`, true); });
 
 // ---- start ----
+window.SiteSync?.boot();
 try {
   const response = await fetch('./team-data.json'); if (!response.ok) throw Error(response.status);
   const data = await response.json(); if (data.format !== FORMAT) throw Error('other format');

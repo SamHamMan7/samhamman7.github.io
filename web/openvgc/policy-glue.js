@@ -204,6 +204,7 @@ export async function selectActions(net, obs, masks, mega, minSwitches, ctx = {}
   let damaging = (ctx.damaging ?? [[true, true, true, true], [true, true, true, true]]).slice();
   if (foe) foeEmpty = foeEmpty.reverse();
   if (own) damaging = damaging.reverse();
+  const habit = opts.habits ? relabelMasks(opts.habits.map((row) => row ?? new Array(SLOT_ACTIONS).fill(0)), own, foe) : null;
   const out = { value: v, win: Math.min(1, Math.max(0, (v + 1) / 2)), mode: closer ? 'closer' : 'sample', slots: [] };
   if (doomed.some(Boolean)) out.perishDoomed = doomed.filter(Boolean).length;
   const actions = [];
@@ -223,7 +224,12 @@ export async function selectActions(net, obs, masks, mega, minSwitches, ctx = {}
       out.slots.push(null);
       continue;
     }
-    const p = canonicalTargets(maskedSoftmax(logits, mask), mask, foeEmpty);
+    let p = canonicalTargets(maskedSoftmax(logits, mask), mask, foeEmpty);
+    // A weaker level (skill.js): now and then the slot does what a player of that rating would click instead.
+    if (habit && rng() < opts.slips) {
+      const q = habit[slot].map((x, i) => (mask[i] ? x : 0)), total = q.reduce((s, x) => s + x, 0);
+      if (total > 0) p = q.map((x) => x / total);
+    }
     const a = pick(p, { closer, damaging: damaging[slot], temperature, minP, rng });
     const g = gimmickAt(codes, slot, a, slot === 1 && same);
     const mp = sigmoid(gimmick[a]);

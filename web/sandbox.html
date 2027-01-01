@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><script src="/gate.js"></script><script src="./look.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0b12"><title>Sandbox · my site</title><link rel="icon" href="./site-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style/battle.css"><link rel="stylesheet" href="/style/sim-types.css"><link rel="stylesheet" href="/style/font-awesome.css"><link rel="stylesheet" href="./look.css"><link rel="stylesheet" href="./sd-game.css">
+<style>
+.panel h2{font-size:18px;margin:0}.panel h3{font-size:14px;margin:0;color:var(--soft);font-weight:600}.col{display:grid;gap:16px;min-width:0;align-content:start}
+.pickers{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{font-size:13px;color:var(--soft);display:grid;gap:5px;min-width:0}
+select,textarea{font:500 15px/1.3 var(--sans);color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px;width:100%;max-width:100%}
+textarea{font-family:ui-monospace,monospace;font-size:13px}.paste summary{cursor:pointer;color:var(--soft)}.paste[open]{display:grid;gap:8px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row .go{margin-left:auto}.play{position:sticky;bottom:10px;z-index:4;background:var(--panel);border:1px solid var(--pane-edge);border-radius:999px;padding:8px;box-shadow:var(--shadow);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.seg{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:99px;padding:3px}.seg button{font:600 13.5px/1 var(--sans);color:var(--soft);background:none;border:0;border-radius:99px;min-height:36px;padding:0 13px;cursor:pointer}.seg button[aria-checked=true]{background:var(--accent);color:var(--on-accent)}
+.headrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.roster{display:grid;gap:10px}.pkm{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:2px 10px;align-items:center}.pkm .picon{grid-row:1/3;width:40px;height:30px;display:block}.pkm strong{font-size:14.5px}.pkm small{color:var(--soft);font-weight:400}.pkm .num{font-size:14px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}.pkm .num b{font-size:16px;margin-right:7px}.pkm .num input{width:4.4em;font:600 15px var(--sans);color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 7px;text-align:right;min-height:36px}.pkm .num input:focus{outline:2px solid var(--focus)}
+.pkm .hp{grid-column:2/-1;height:9px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}.pkm .hp i{display:block;height:100%;background:#35b567;transition:width .4s}.pkm .hp.mid i{background:#e0b323}.pkm .hp.low i{background:#e0503c}.pkm.out{opacity:.62}.pkm.gone{opacity:.38}
+.meter{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;font:500 14px/1.35 var(--sans);color:var(--ink);padding:9px 12px;border-radius:10px;background:var(--panel2);border:1px solid transparent;overflow:hidden;isolation:isolate;cursor:pointer}
+.meter i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--accent) 24%,transparent);z-index:-1}.meter b{font-variant-numeric:tabular-nums}.meter[aria-pressed=true]{border-color:var(--accent);font-weight:650}#sb-options{display:grid;gap:6px}
+.mons{display:grid;grid-template-columns:1fr 1fr;gap:12px}.mons>div{display:grid;gap:5px;align-content:start;min-width:0}.mons .meter{cursor:default;font-size:13px;padding:6px 9px}
+.slots{display:grid;grid-template-columns:1fr 1fr;gap:12px}.lead{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.lead button{font:600 13px/1.25 var(--sans);color:var(--ink);background:var(--panel2);border:1.5px solid var(--line);border-radius:12px;padding:8px 6px;min-height:76px;display:grid;justify-items:center;gap:4px;cursor:pointer;position:relative}.lead button[data-n]{border-color:var(--accent)}.lead button[data-n]::after{content:attr(data-n);position:absolute;top:4px;right:6px;background:var(--accent);color:var(--on-accent);border-radius:99px;font-size:11px;padding:2px 7px}
+.lucky{display:grid;gap:10px}.lucky .who{display:grid;grid-template-columns:minmax(80px,1fr) repeat(4,minmax(0,1fr));gap:6px;align-items:end}.lucky .who strong{font-size:13.5px;align-self:center;overflow-wrap:anywhere}.lucky select{padding:7px 4px;font-size:13px;min-height:40px}.lucky label{font-size:11.5px}
+details.log .battle-log{max-height:260px}#sb-luckbox summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:32px}#sb-luckbox summary::-webkit-details-marker{display:none}#sb-luckbox[open] summary{margin-bottom:12px}#sb-luckbox:not([open]){gap:0}
+@media(max-width:980px){#sb-game .main,#sb-game .col{display:contents}#sb-game{display:grid;gap:14px}#sb-game .scene{order:1}.p-bot{order:2}.p-opt{order:3}.p-you{order:4}.p-side{order:5}#sb-luckbox{order:6}.play{order:7}#sb-game .log{order:8}}
+@media(max-width:560px){.pickers,.slots{grid-template-columns:1fr}.lucky .who{grid-template-columns:1fr 1fr}.lucky .who strong{grid-column:1/-1}.mons{grid-template-columns:1fr}.play .btn{padding:10px 14px;font-size:14px}}
+.status:empty{display:none}.status{margin:0;color:var(--soft)}
+</style>
+<script src="/config/config.js"></script><script src="/js/lib/jquery-2.2.4.min.js"></script><script src="/js/battle-sound.js"></script><script src="/js/lib/html-css-sanitizer-minified.js"></script><script src="/js/lib/lodash.core.js"></script>
+<script src="/data/text/en.js"></script><script src="/js/battledata.js"></script><script src="/js/oldclient/storage.js"></script><script src="/data/pokedex-mini.js"></script><script src="/data/typechart.js"></script><script src="/data/pokedex.js"></script><script src="/data/moves.js"></script><script src="/js/battle.js"></script><script src="/js/battle-tooltips.js"></script>
+<script src="/js/battle-animations.js"></script><script src="/js/battle-animations-moves.js"></script><script src="/data/offline-resource-fallbacks.js"></script><script src="/sprites3d.js"></script><script src="/showdown-scene.js"></script>
+<script defer src="./glass.js"></script></head><body class="lk-ground"><main class="wrap">
+<div class="top"><a class="back" href="./#play"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Games</a><h1>Sandbox</h1></div>
+<section class="panel setup" id="sb-setup">
+ <p class="ask">Give Discharge a team, then play the other side and decide the luck.</p>
+ <div class="pickers">
+  <label>Discharge’s team<select id="sb-bot"></select></label>
+  <label>Your side’s team<select id="sb-foe"></select></label>
+ </div>
+ <details class="paste"><summary>Paste a team instead</summary><textarea id="sb-text" rows="6" placeholder="Paste a Showdown team here"></textarea><div class="row"><button type="button" class="btn" id="sb-paste-bot">Use for Discharge</button><button type="button" class="btn" id="sb-paste-foe">Use for your side</button></div></details>
+ <div class="row"><div class="seg" role="radiogroup" aria-label="Team sheets"><button type="button" role="radio" data-open="0" aria-checked="true">Closed sheets (CTS)</button><button type="button" role="radio" data-open="1" aria-checked="false">Open sheets (OTS)</button></div><button type="button" class="btn go" id="sb-start">Start</button></div>
+</section>
+<p class="status" id="sb-status" role="status" aria-live="polite"></p>
+<div id="sb-game" hidden>
+ <div class="main">
+  <div class="col">
+   <div class="scene"><div class="fitbox"><div class="frame" id="sb-frame"></div></div></div>
+   <section class="panel p-bot"><h2>Discharge’s Pokémon</h2><div class="roster" id="sb-botmons"></div></section>
+   <section class="panel p-side"><h2>Your side</h2><div class="roster" id="sb-youmons"></div></section>
+   <details class="log" open><summary>Battle log</summary><div class="battle-log" id="sb-log"></div></details>
+  </div>
+  <div class="col">
+   <section class="panel p-opt"><div class="headrow"><h2 id="sb-turn">Turn 1</h2><span class="chip" id="sb-win"></span></div><h3>What Discharge would do</h3><div id="sb-options"></div><div id="sb-each" class="mons"></div>
+    <label class="force">Make it play<select id="sb-force"></select></label></section>
+   <section class="panel p-you"><h2>Your side’s move</h2><div id="sb-you"></div></section>
+   <details class="panel" id="sb-luckbox"><summary><h2>Luck this turn</h2><span class="chip" id="sb-lucksum">all random</span></summary><div id="sb-luck"></div></details>
+   <div class="row play"><button type="button" class="btn" id="sb-back">Undo</button><button type="button" class="btn" id="sb-new">New</button><button type="button" class="btn go" id="sb-play">Play turn</button></div>
+  </div>
+ </div>
+</div>
+<p class="small">Discharge plays here as the network at full strength without its look-ahead, and on closed sheets it only knows what your side has shown. Turns run in the Showdown simulator. To set up a position, type a Pokémon’s HP, or a percentage such as 45%. Works offline.</p>
+</main><script src="/sample-teams.js"></script><script src="./sandbox.js"></script></body></html>

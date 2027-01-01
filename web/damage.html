@@ -1,35 +1,59 @@
 <!doctype html><html lang="en"><head><script src="/gate.js"></script><script src="./look.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0b12"><title>Damage guess · my site</title><link rel="icon" href="./site-icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style/battle.css"><link rel="stylesheet" href="/style/sim-types.css"><link rel="stylesheet" href="/style/font-awesome.css"><link rel="stylesheet" href="./look.css"><link rel="stylesheet" href="./sd-game.css">
 <style>
-.guess{display:grid;gap:12px}
-.dial{display:flex;align-items:baseline;gap:10px}
-.dial output{font-size:44px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;color:var(--accent)}
-.dial input{width:84px;font:600 18px system-ui,sans-serif;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
-.guess input[type=range]{width:100%;accent-color:var(--accent);height:28px}
-.quick{display:flex;gap:6px;flex-wrap:wrap}.quick button{font:600 14px system-ui,sans-serif;padding:5px 11px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
-.bar{position:relative;height:26px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
-.bar .r{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--accent) 55%,transparent)}.bar .ko{position:absolute;top:0;bottom:0;width:3px;background:var(--bad)}.bar .y{position:absolute;top:-2px;bottom:-2px;width:4px;background:var(--ink);border-radius:2px}
-.range{font-size:30px;font-weight:900;font-variant-numeric:tabular-nums}
-.rolls{font-variant-numeric:tabular-nums}
+:root{--mine:#f08a00}
+.duel{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center}
+.duel>div{display:grid;justify-items:center;gap:2px;text-align:center;min-width:0}.duel img{height:76px;max-width:100%;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 6px 6px rgb(0 0 0/.25))}
+.duel strong{font-size:15px;line-height:1.2;overflow-wrap:anywhere}.duel small{color:var(--soft);font-size:12px}
+.duel .hit{display:grid;justify-items:center;gap:4px;padding:8px 14px;border-radius:14px;color:#fff;text-shadow:0 1px 1px rgb(0 0 0/.4);font-weight:800;font-size:15px;line-height:1.2;max-width:150px}
+.duel .hit small{color:inherit;opacity:.92;font-weight:600}
+.guess{display:grid;gap:14px}
+.hp{display:grid;gap:6px}.hpbar{position:relative;height:34px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
+.hpbar .left{position:absolute;inset:0 auto 0 0;background:linear-gradient(#4fd37a,#27a857);transition:width .16s var(--ease-out,ease-out),background .16s}.hpbar .left.mid{background:linear-gradient(#f4cf4c,#dba516)}.hpbar .left.low{background:linear-gradient(#ff8272,#d9402f)}
+.hpbar .lost{position:absolute;inset:0 0 0 auto;background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--bad) 40%,transparent) 0 7px,color-mix(in srgb,var(--bad) 22%,transparent) 7px 14px);transition:width .16s}
+.hpbar span{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}.hpbar span b{background:var(--panel);border-radius:99px;padding:1px 12px}
+.hp small{display:flex;justify-content:space-between;color:var(--soft);font-size:13px}
+.dial{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+.dial .step{width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:var(--raised);color:var(--ink);font:700 24px/1 var(--sans);cursor:pointer;touch-action:manipulation}.dial .step:active{transform:scale(.94)}
+.num{display:flex;justify-content:center;align-items:baseline;color:var(--accent);font-weight:900;font-size:clamp(46px,9vw,64px);line-height:1;font-variant-numeric:tabular-nums}
+.num input{width:2.05ch;font:inherit;color:inherit;background:none;border:0;border-bottom:2px dashed color-mix(in srgb,var(--accent) 40%,transparent);text-align:right;padding:0;appearance:textfield;-moz-appearance:textfield}.num input::-webkit-inner-spin-button{appearance:none}.num input:focus{outline:0;border-bottom-style:solid}
+.guess input[type=range]{width:100%;height:30px;margin:0;appearance:none;background:none}
+.guess input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:9px;background:linear-gradient(90deg,#42c76f,#e9bf2c 45%,#e0503c 66.6%,#8d1f3f)}.guess input[type=range]::-moz-range-track{height:10px;border-radius:9px;background:linear-gradient(90deg,#42c76f,#e9bf2c 45%,#e0503c 66.6%,#8d1f3f)}
+.guess input[type=range]::-webkit-slider-thumb{appearance:none;width:28px;height:28px;margin-top:-9px;border-radius:50%;background:#fff;border:3px solid var(--accent);box-shadow:0 3px 8px rgb(0 0 0/.3)}.guess input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid var(--accent)}
+.guess input[type=range]:focus-visible{outline:2px solid var(--focus);outline-offset:4px;border-radius:9px}
+.quick{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}.quick button{font:600 14px var(--sans);min-height:40px;padding:4px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}.quick button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.score{display:flex;align-items:center;gap:16px}.ring{--v:0;width:86px;height:86px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:900;font-size:25px;font-variant-numeric:tabular-nums;position:relative}.ring::before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--ring) calc(var(--v)*1%),color-mix(in srgb,var(--ring) 20%,transparent) 0);-webkit-mask:radial-gradient(closest-side,transparent 78%,#000 79%);mask:radial-gradient(closest-side,transparent 78%,#000 79%)}
+.range{font-size:32px;font-weight:900;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.guess .small{margin:0;text-align:center}
+.result.good{--ring:var(--good)}.result.ok{--ring:var(--warn)}.result.bad{--ring:var(--bad)}.score p{color:var(--soft)}
+.bar{position:relative;height:40px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
+.bar .r{position:absolute;top:0;bottom:0;background:var(--accent);border-radius:6px;animation:grow .5s var(--ease-out,ease-out) both;transform-origin:left}.bar .ko{position:absolute;top:0;bottom:0;width:2px;background:var(--bad)}.bar .y{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:var(--mine);border-radius:2px;box-shadow:0 0 0 2px var(--panel)}
+@keyframes grow{from{transform:scaleX(0)}}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--soft)}.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}.facts div{background:var(--panel2);border-radius:10px;padding:8px 10px}.facts b{display:block;font-size:17px;font-variant-numeric:tabular-nums}.facts small{color:var(--soft);display:block;line-height:1.35}
+.rolls{font-variant-numeric:tabular-nums}.stat.hot{background:linear-gradient(135deg,#ffb347,#ff6a3d);color:#3a1400;border-color:transparent}.stat.hot b{color:#2a0e00}
+@media(max-width:520px){.sets{grid-template-columns:1fr 1fr;gap:8px}.set{padding:12px}.set h3{font-size:16px}.set p{font-size:13px}.duel img{height:60px}.duel .hit{padding:8px 10px;font-size:14px}}
+@media(prefers-reduced-motion:reduce){.bar .r{animation:none}.hpbar *{transition:none}}
 </style>
 <script src="/config/config.js"></script><script src="/js/lib/jquery-2.2.4.min.js"></script><script src="/js/battle-sound.js"></script><script src="/js/lib/html-css-sanitizer-minified.js"></script><script src="/js/lib/lodash.core.js"></script>
 <script src="/data/text/en.js"></script><script src="/js/battledata.js"></script><script src="/js/oldclient/storage.js"></script><script src="/data/pokedex-mini.js"></script><script src="/data/typechart.js"></script><script src="/data/pokedex.js"></script><script src="/data/moves.js"></script><script src="/js/battle.js"></script><script src="/js/battle-tooltips.js"></script>
-<script src="/js/battle-animations.js"></script><script src="/js/battle-animations-moves.js"></script><script src="/data/offline-resource-fallbacks.js"></script><script src="/showdown-scene.js"></script>
+<script src="/js/battle-animations.js"></script><script src="/js/battle-animations-moves.js"></script><script src="/data/offline-resource-fallbacks.js"></script><script src="/sprites3d.js"></script><script src="/showdown-scene.js"></script>
 <script defer src="./glass.js"></script></head><body class="lk-ground"><main class="wrap">
 <div class="top"><a class="back" href="./#play"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Games</a><h1>Damage guess</h1><a href="./puzzle.html?set=ladder">Ladder positions</a>
- <div class="stats"><div class="stat"><b id="dg-played">0</b>played</div><div class="stat"><b id="dg-avg">–</b>avg score</div><div class="stat"><b id="dg-streak">0</b>in a row</div></div>
+ <div class="stats"><div class="stat"><b id="dg-played">0</b>played</div><div class="stat"><b id="dg-avg">–</b>avg score</div><div class="stat" id="dg-streakbox"><b id="dg-streak">0</b>in a row</div><div class="stat"><b id="dg-best">0</b>best</div></div>
  <label class="toggle"><input type="checkbox" id="dg-crit" checked> Include crits</label></div>
 <div class="main">
  <div class="scene"><div class="critflag" id="dg-critflag" hidden>CRITICAL HIT</div><div class="fitbox"><div class="frame" id="dg-frame"></div></div></div>
  <section class="panel" id="dg-controls" aria-live="polite">
   <p class="ask" id="dg-what">Loading the simulator…</p>
+  <div class="duel" id="dg-duel" hidden></div>
   <div class="chips" id="dg-tags"></div>
   <div class="crit" id="dg-critbanner" hidden>Critical hit <small>1.5× damage · ignores the defender's boosts and screens</small></div>
   <div class="guess" id="dg-guess" hidden>
-   <div class="dial"><output id="dg-out">50%</output><span class="muted">of its max HP</span><input type="number" id="dg-num" min="0" max="150" step="1" value="50" aria-label="Guess in percent" aria-describedby="dg-hint"></div>
+   <div class="hp"><div class="hpbar" id="dg-hp"><i class="left"></i><i class="lost"></i><span><b></b></span></div></div>
+   <div class="dial"><button type="button" class="step" id="dg-minus" aria-label="5 less">−</button><label class="num"><input type="number" id="dg-num" inputmode="numeric" min="0" max="150" step="1" value="50" aria-label="Your guess, in percent of max HP" aria-describedby="dg-hint"><span id="dg-out">%</span></label><button type="button" class="step" id="dg-plus" aria-label="5 more">+</button></div>
    <input type="range" id="dg-range" min="0" max="150" step="1" value="50" aria-label="Damage guess">
-   <p class="small" id="dg-hint">150%+ means 150% or more. Higher damage rolls count as 150% for scoring.</p>
    <div class="quick" id="dg-quick"></div>
+   <p class="small" id="dg-hint">150 counts as “150% or more”.</p>
    <button class="btn go" type="button" id="dg-lock">Lock in</button>
   </div>
   <div class="result" id="dg-result" hidden></div>

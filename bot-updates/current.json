@@ -6,12 +6,12 @@
     "updated": "2026-12-18",
     "browserAdapter": "static sprites, move animations on, silent",
     "variety": "Champions rotates 126 intact Reg M-D teams from the credited sample collection. A player-selected opponent uses the specified team unchanged. The neural policy samples legal joint actions.",
-    "gameReview": "The browser saves the last eight finished Champions games. Game review uses a separate search to compare moves and show likely replies. It cannot recover the practice policy's original predictions.",
+    "gameReview": "The browser saves the last eight finished Champions games. Game review replays them with the practice network: real move chances for both seats, and each option played out one turn. Without the network files it falls back to the older search.",
     "damageGame": "damage.html asks the Champions worker (calc message) for a position built from two pool teams and all 16 Showdown damage rolls of one move, for a guessing game",
     "puzzles": "Showdown controls, labelled turn and local search score. Native matchup preview and a faster Modest Dragonite on the MC501 player practice roster. Local verdicts and comments export with a seeded replay record.",
     "foulPlayPortFix": "foul-play-port-v2 from bot commit 10f9c03: opponents searched at their real HP (fainted ones out), Toxic counter, opponent's pending move after a fast U-turn, trapped status, Choice/Assault Vest/Taunt/locked-move locks, Revival Blessing targets a fainted teammate; a named error if poke-engine.wasm fails to load",
     "policy": "One fixed offline opponent in each format",
-    "championsArena": "Reg M-D practice uses the openVGCengine 0.3.1 neural policy and bring model locally. Puzzles and postgame analysis use a separate search.",
+    "championsArena": "Reg M-D practice uses the openVGCengine 0.3.1 neural policy and bring model locally. Postgame analysis uses the same network. Generated puzzles use a separate search.",
     "championsCheckpoint": "e7bea4a0ab1affea2b4f6ea2fb1961fbfc1f9ec4a1a1981184e9f9b2538d8af1",
     "randomBattle": "Discharge RB uses the browser Foul Play port with poke-engine WebAssembly.",
     "ou": "Discharge OU uses the strongest bundled offline OU policy, with a 28-team pool.",
@@ -23,13 +23,13 @@
     "sampleTeams": "The battle page lists the sample teams (web/sample-teams.js: the Regidrago and Mega Charizard Y sun team plus 133 VGCPastes Repository Reg M-D teams: those with EVs, one per group of teams sharing 4 or more Pokemon) in its team selector and Teambuilder without saving them, and battle.html?team=ID opens with one selected. battle.html?saved=NAME does the same for a team saved in the browser. For Champions the player can also pick the team Discharge plays (a sample or one of their own); the Champions worker validates it and plays it as given instead of its rotating pool."
   },
   "expectedWorkers": {
-    "main.js": "e44b95eb45106068f341eb2057b69c95f64fd9d33230abf8ceda1d23ee3c1728",
-    "ai.worker.js": "8d841404c69621fea038197dec9cf3cdd3e0245ec30171071221bc8c31e5deed",
+    "main.js": "f3ecad8b82318eacbe29e209d643236bef660b67c6a03d58141b05f0e3e1b61d",
+    "ai.worker.js": "65f0987e592ffe31f32970d03723704d5f21fad9890c8579de4410167f2ff102",
     "engine.worker.js": "c440c301144806e9b92e671776f1eb0fb18dfee0900e99eb24f6e4b80867ef45"
   },
   "championsWorker": {
     "file": "web/champions.worker.js",
-    "sha256": "41837e3705c09452a7fe6cb9effc9b4c222b30d6f8b474b5823de09f0660a40f",
+    "sha256": "5393ba513ec97db3f985458e48b796c9f3bd44341e2e9779da9be597f1d6eb54",
     "builtFrom": "Reg M-D overlay (discharge-regmd-samples.zip), bot-updates/practice and pinned Showdown 71f3f3178ae50583272f9686a29c6c3a877f3e6f"
   }
 }
