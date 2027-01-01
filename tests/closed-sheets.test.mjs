@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {Worker} from 'node:worker_threads';
 import vm from 'node:vm';
 import {createPredictor, readReveals} from '../web/predict-sets.js';
+import {planGrid, retries} from '../web/review-logic.js';
 
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const P = createPredictor(JSON.parse(read('../web/team-data.json')));
@@ -62,6 +63,12 @@ test('the review uses the practice network: move chances for both sides, and eve
   for (const s of moves) {
     assert.ok(s.rows.some(r => r.you) && s.rows.every(r => r.chance >= 0 && r.chance <= 100 && r.grid.length === s.replies.length)); assert.ok(s.chance >= 0 && s.chance <= 100);
     assert.ok(s.replies.reduce((x, r) => x + r.share, 0) <= 100.5 && s.reply.label); assert.ok(s.loss >= 0);
+    assert.equal(s.bot.chance, Math.max(...s.rows.map(r => r.chance)), 'only comparable options are displayed');
+    const grid = planGrid(s); if (grid && s.rows[0].grid.slice(0, 2).every(Number.isFinite)) assert.equal(grid.plans[0].label, s.bot.label);
+    for (const q of retries([s])) {
+      assert.ok(q.options.some(o => o.label === s.bot.label && o.loss === 0));
+      assert.ok(Math.abs(q.options.find(o => o.you).loss - s.loss) < .11);
+    }
   }
   assert.ok(moves.reduce((x, s) => x + s.reply.share, 0) / moves.length > 25, 'the predicted replies are the bot’s real tendencies');
 });
