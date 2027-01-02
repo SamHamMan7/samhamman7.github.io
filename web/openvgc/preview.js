@@ -50,6 +50,13 @@ export async function createBringNet(ort, model, options = {}) {
       });
       return Array.from(r.value.data, Number);
     },
+    /** Several match-ups at once, each on a few of the 90 options only: rows [{x, picks}] -> values per row. */
+    async someOptions(rows) {
+      const per = rows[0].x.length, n = rows.reduce((s, r) => s + r.picks.length, 0), ids = new Int32Array(n * per), some = new BigInt64Array(n * 12); let k = 0;
+      for (const { x, picks } of rows) for (const o of picks) { ids.set(x, k * per); some.set(roles.subarray(o * 12, o * 12 + 12), k * 12); k++; }
+      const r = await session.run({ sheet_ids: new ort.Tensor('int32', ids, [n, 12, per / 12]), roles: new ort.Tensor('int64', some, [n, 12]) });
+      let at = 0; return rows.map(({ picks }) => Array.from(r.value.data.subarray(at, at += picks.length), Number));
+    },
   };
 }
 

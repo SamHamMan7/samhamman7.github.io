@@ -49,7 +49,8 @@ import {bothLuck, chanceAt, chanceNear, grade, happened, linesTo, moments, retri
   const last = () => steps.length - 1 + (done ? 1 : 0);
   const x = i => PAD + (W - 2 * PAD) * (last() > 0 ? i / last() : 0), y = v => PAD + (H - 2 * PAD) * (1 - v / 100);
   function chart() {
-    const host = $('rv-chart'), pts = series(steps, done ? current.result : '').filter(p => p.value !== null); host.replaceChildren();
+    const host = $('rv-chart'), pts = series(steps, done ? current.result : '').filter(p => p.value !== null); if (pts[0]?.i) pts.unshift({...pts[0], i: 0, grade: null}); // team preview has no number of its own
+    host.replaceChildren();
     host.parentElement.querySelectorAll('.mk').forEach(m => m.remove());
     host.parentElement.hidden = pts.length < 2; if (pts.length < 2) return;
     const line = pts.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)} ${y(p.value).toFixed(1)}`).join(' ');

@@ -23,7 +23,7 @@
     "sampleTeams": "The battle page lists the sample teams (web/sample-teams.js: the Regidrago and Mega Charizard Y sun team plus 133 VGCPastes Repository Reg M-D teams: those with EVs, one per group of teams sharing 4 or more Pokemon) in its team selector and Teambuilder without saving them, and battle.html?team=ID opens with one selected. battle.html?saved=NAME does the same for a team saved in the browser. For Champions the player can also pick the team Discharge plays (a sample or one of their own); the Champions worker validates it and plays it as given instead of its rotating pool."
   },
   "expectedWorkers": {
-    "main.js": "e5c9ec1173e89c90dc2aa53f7c0d625e6df9fc9c231e50fb8a5cad968884f595",
+    "main.js": "78d75370a5b9ebd134250c65021d3f885c12800fd904d4a8c1a5274717050e10",
     "ai.worker.js": "e1de43852ea70ad50f806576ff0215630c1d69fda575f719ee8f483622d3269f",
     "engine.worker.js": "f1b2835c2240b16ff326b9b6350cf2c47d70719027c1246edf17b7c3b022ae02"
   },

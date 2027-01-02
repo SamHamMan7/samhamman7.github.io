@@ -288,7 +288,7 @@ App.prototype.connect=function() {
 // Sample teams (web/sample-teams.js, loaded by battle.html before this module) are listed in the
 // team selector and Teambuilder without being saved. A sample edited in the Teambuilder becomes
 // the player's own team and is saved like any other.
-const samples=(Array.isArray(window.BATTLE_SAMPLE_TEAMS)?window.BATTLE_SAMPLE_TEAMS:[]).filter(t=>t&&typeof t.packed==='string'&&typeof t.format==='string'&&t.name);
+const samples=[...(window.BATTLE_SAMPLE_TEAMS||[]),...(window.BATTLE_OU_TEAMS||[])].filter(t=>t&&typeof t.packed==='string'&&typeof t.format==='string'&&t.name);
 const sampleOriginals=new WeakMap();
 const isSample=team=>sampleOriginals.has(team);
 function sampleChanged(team){const o=sampleOriginals.get(team);return !o||o.name!==team.name||o.team!==team.team||o.format!==team.format||o.folder!==team.folder;}
@@ -341,12 +341,20 @@ MainMenuRoom.prototype.selectOfflineFoe=function(e){const i=e.currentTarget.valu
 const renderTeams=MainMenuRoom.prototype.renderTeams;
 // The format menu re-renders only the team button: refresh the opponent menu and rating line too.
 MainMenuRoom.prototype.renderTeams=function(){const out=renderTeams.apply(this,arguments);const menu=this;if(menu===window.app?.rooms?.['']&&menu.$)queueMicrotask(()=>offlineMenu(menu));return out;};
+// Elo after each of your last games (up to 60), newest on the right. A new rating is a flat line.
+function eloLine(history,h=36){
+  const v=history.length>1?history:[history[0],history[0]],low=Math.min(...v),high=Math.max(...v),mid=(low+high)/2,half=Math.max(high-low,40)/2,W=240,x=i=>6+i/(v.length-1)*(W-12),y=e=>5+(1-(e-mid+half)/(2*half))*(h-10);
+  const pts=v.map((e,i)=>`${x(i).toFixed(1)},${y(e).toFixed(1)}`).join(' ');
+  return `<svg class="or-line" viewBox="0 0 ${W} ${h}" role="img" aria-label="Elo over your last ${history.length-1} games, from ${Math.round(v[0])} to ${Math.round(v.at(-1))}"><polyline points="${pts}"/><circle cx="${x(v.length-1)}" cy="${y(v.at(-1)).toFixed(1)}" r="3"/></svg>`;
+}
 // The main menu is Showdown's own. What needs its server is taken out, and the bot's settings use the same labels and buttons.
 function offlineMenu(menu) {
   const format=menu.$('button[name=format]').val()||'', search=menu.$('button[name=search]');
   search.html('<strong>Battle!</strong><br /><small>Play against the bot</small>');
   const r=ratingFor(format), n=r.w+r.l+r.t;
-  menu.$('.offline-rating').remove(); search.closest('p').after(`<p class="offline-rating"><label class="label">Your rating: ${Math.round(r.elo)}<br />Win rate: ${n?`${Math.round((r.w+r.t/2)/n*100)}% (${r.w}W ${r.l}L)`:'no games yet'}</label></p>`);
+  // Your rating, in the same kind of box as the team above it. It opens the ladder.
+  const rate=n?`${Math.round((r.w+r.t/2)/n*100)}%`:'–';
+  menu.$('.offline-rating').remove(); search.closest('p').after(`<p class="offline-rating"><label class="label">Your rating:</label><button class="select" name="offlineLadder" aria-label="Your rating: ${Math.round(r.elo)}. Open the ladder"><span class="or-row"><span><strong>${Math.round(r.elo)}</strong><small>Elo</small></span><span><strong>${current(r).gxe.toFixed(1)}%</strong><small>GXE</small></span><span><strong>${rate}</strong><small>${n?`${r.w}W ${r.l}L`:'Win rate'}</small></span></span>${eloLine(r.history)}</button></p>`);
   menu.$('input[name=private]').closest('p').remove();
   menu.$('button[value=ladder]').attr({name:'offlineLadder',value:''}); menu.$('button[value=battles]').attr({name:'offlineWatch',value:''});
   menu.$('button[value="/smogtours"],button[name=finduser],button[value="/friends"],button[value=resources],button[value="/resources"]').closest('p').remove();
@@ -384,6 +392,9 @@ for(const name of ['addRoom','joinRoom']){const native=App.prototype[name];App.p
 .mainmenufooter small{display:none!important}
 .battle-log{bottom:0!important}.battle-log.hasuserlist{top:32px}
 .menugroup .offline-foe select.button{display:block;width:100%;max-width:100%;margin:0;box-sizing:border-box;font-size:10pt}
+.menugroup .offline-rating button.select{display:block;width:100%;height:auto;padding:5px 6px 3px;box-sizing:border-box;text-align:center}.menugroup .offline-rating button.select:before,.menugroup .offline-rating button.select:after{display:none}
+.or-row{display:flex;justify-content:space-around}.or-row>span{display:block;flex:1 1 0}.or-row strong,.or-row small{display:block;line-height:1.25;font-weight:normal;font-size:8pt}.or-row strong{font-weight:bold;font-size:11pt}
+.or-line{display:block;width:100%;height:auto;margin-top:2px}.or-line polyline{fill:none;stroke:#3a7bc8;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}.or-line circle{fill:#3a7bc8}.dark .or-line polyline{stroke:#7fb2f0}.dark .or-line circle{fill:#7fb2f0}
 .offline-sets{margin:10px 8px 14px;font-size:12px;clear:both}.offline-sets>summary{cursor:pointer;padding:8px 2px;font-weight:bold;font-size:13px}
 .offline-sets .os{display:grid;grid-template-columns:44px minmax(0,1fr);gap:2px 8px;padding:8px 0;border-top:1px solid rgba(128,128,128,.35);line-height:1.5}
 .offline-sets .os.out{opacity:.72}.offline-sets b.known{text-decoration:underline;text-underline-offset:2px}.offline-sets small{opacity:.75}.offline-sets ul{list-style:none;margin:2px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:0 10px}`;document.head.append(style);}
@@ -397,11 +408,15 @@ BattleRoom.prototype.updateControls=function(){
 const updateForPlayer=BattleRoom.prototype.updateControlsForPlayer;
 BattleRoom.prototype.updateControlsForPlayer=function(){const out=updateForPlayer.apply(this,arguments);if(this.id===roomid&&this.$controls){waitingControls(this);showPredictions(this);}return out;};
 // The Ladder button: your ratings in every format, and your last games.
+// Teambuilder rows start with the format's id and the folder, which pushes the name off a phone's screen.
+{const teamList=TeambuilderRoom.prototype.updateTeamList;TeambuilderRoom.prototype.updateTeamList=function(){const out=teamList.apply(this,arguments);this.$('.teamlist .team strong span').each((_,s)=>{s.textContent=s.textContent.replace('['+CHAMPIONS_FORMAT+']','VGC:').replace('[gen9ou]','OU:').replace('Ready-made teams/','');});return out;};}
 const LadderPopup=window.Popup.extend({type:'semimodal',initialize(){
-  const e=BattleLog.escapeHTML,rows=[[OTS,'VGC Reg M-D (OTS)'],[CTS,'VGC Reg M-D (CTS)'],['gen9ou','OU'],['gen9randombattle','Random Battle']].map(([f,n])=>{const r=ratingFor(f),c=current(r),k=r.w+r.l+r.t;return `<tr><td>${n}</td><td><strong>${Math.round(r.elo)}</strong></td><td>${botRating(f).elo}</td><td>${Math.round(r.peak)}</td><td>${k?c.gxe.toFixed(1)+'%':'–'}</td><td>${k?Math.round((r.w+r.t/2)/k*100)+'%':'–'} (${r.w}–${r.l})</td></tr>`;}).join('');
+  const e=BattleLog.escapeHTML,rows=[[OTS,'VGC OTS'],[CTS,'VGC CTS'],['gen9ou','OU'],['gen9randombattle','Random Battle']].map(([f,n])=>{const r=ratingFor(f),c=current(r),k=r.w+r.l+r.t;return `<tr><td>${n}</td><td><strong>${Math.round(r.elo)}</strong></td><td>${botRating(f).elo}</td><td>${Math.round(r.peak)}</td><td>${c.gxe.toFixed(1)}%</td><td style="white-space:nowrap">${k?`${Math.round((r.w+r.t/2)/k*100)}% (${r.w}–${r.l})`:'–'}</td></tr>`;}).join('');
+  // A line for each format you have played.
+  const charts=[[OTS,'OTS'],[CTS,'CTS'],['gen9ou','OU'],['gen9randombattle','Random Battle']].map(([f,n])=>[n,ratingFor(f).history]).filter(([,h])=>h.length>1).map(([n,h])=>`<p class="or-chart"><strong>${n}</strong> <small>last ${h.length-1} ${h.length===2?'game':'games'}, ${Math.round(Math.min(...h))} to ${Math.round(Math.max(...h))}</small>${eloLine(h,48)}</p>`).join('');
   let games=[];try{games=JSON.parse(localStorage.getItem(GAMES_KEY)||'[]');}catch{}
   const list=(Array.isArray(games)?games:[]).filter(g=>g?.id).map(g=>`<li><a href="./review.html?game=${encodeURIComponent(g.id)}">${g.result==='win'?'Won':g.result==='loss'?'Lost':'Tied'}</a> <small>${e(new Date(g.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</small></li>`).join('');
-  this.$el.html(`<h3>Ladder</h3><div style="overflow-x:auto"><div class="ladder"><table><tr><th>Format</th><th>Elo</th><th>Bot</th><th>Peak</th><th>GXE</th><th>Win rate</th></tr>${rows}</table></div></div><p><small>You against the bot, rated with Showdown’s formulas. The bot’s ratings are estimates. Random Battle runs higher, as it does on the real ladder.</small></p>${list?`<h3>Your last VGC games</h3><ul>${list}</ul>`:''}<p class="buttonbar"><button name="close" class="button"><strong>Close</strong></button></p>`);
+  this.$el.html(`<h3>Ladder</h3><div style="overflow-x:auto"><div class="ladder"><table><tr><th>Format</th><th>Elo</th><th>Bot</th><th>Peak</th><th>GXE</th><th>Win rate</th></tr>${rows}</table></div></div>${charts}<p><small>You against the bot, rated with Showdown’s formulas. The bot’s ratings are estimates. Random Battle runs higher, as it does on the real ladder.</small></p>${list?`<h3>Your last VGC games</h3><ul>${list}</ul>`:''}<p class="buttonbar"><button name="close" class="button"><strong>Close</strong></button></p>`);
 }});
 function waitingControls(room){
   // Showdown's own "Waiting for opponent... Cancel", taken away once both sides have chosen and it can do nothing.
