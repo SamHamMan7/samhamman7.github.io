@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Worker} from 'node:worker_threads';
-import {current, entry, glicko, level, nextElo, pair, play, TOP} from '../bot-updates/practice/ps-rating.js';
+import {BOT, current, entry, glicko, level, nextElo, pair, play, TOP} from '../bot-updates/practice/ps-rating.js';
 
 test('ratings move the way the Showdown ladder moves them', () => {
   assert.equal(nextElo(1000, 1000, 1), 1040); assert.equal(nextElo(1000, 1000, 0), 1000, 'the floor is 1000');
@@ -43,4 +43,11 @@ test('sandbox: rigged luck, HP reports, the bot’s move chances, and going back
   ({view} = await ask({op: 'hp', side: 'p1', index: 3, hp: 50})); assert.equal(view.you.mons[3].hp, 50); assert.match((await ask({op: 'hp', side: 'p2', index: 0, hp: 'x'})).error, /HP number/);
   await ask({op: 'back'}); ({view} = await ask({op: 'back'})); assert.ok(view.bot.mons[0].percent === 100 && view.bot.win === was);
   assert.match((await ask({op: 'step', you: 'move 9, move 9'})).error, /isn’t allowed/);
+});
+
+test('the bot has its own rating in each format, and Random Battle runs higher', () => {
+  assert.ok(BOT.gen9randombattle.elo > BOT.gen9ou.elo && BOT.gen9ou.elo > BOT.vgc.elo); const after = (b, score, old) => play(old, b.elo, score, 1e9, b.r);
+  for (const b of Object.values(BOT)) { const win = after(b, 1), loss = after(b, 0); assert.ok(win.elo > 1000 && win.elo <= 1080); assert.equal(loss.elo, 1000); assert.ok(current(win).gxe > current(loss).gxe && current(win).gxe < 90); }
+  // Even results against a bot settle near the bot's own rating.
+  let me = entry(null); for (let i = 0; i < 300; i++) me = play(me, BOT.gen9randombattle.elo, i % 2, 1e9 + i * 86400, BOT.gen9randombattle.r); assert.ok(Math.abs(me.elo - 2100) < 60, String(me.elo)); assert.ok(Math.abs(current(me).r - 1850) < 60, String(current(me).r));
 });

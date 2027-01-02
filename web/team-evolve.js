@@ -1,12 +1,20 @@
 // The team builder's Evolve tab: the controls and results. The search is in evolve-run.js, the games in evolve.worker.js.
-import {evolve, compare, latest, timeline, matchups, likely, SIZES, CHALLENGERS} from './evolve-run.js';
+import {evolve, compare, latest, timeline, matchups, likely, partial, SIZES, CHALLENGERS} from './evolve-run.js';
 import {metaTeams, differences} from './evolve-logic.js';
 
 export const BOT_BYTES = 114e6; // roughly; only for the loading bar
 const GENERATIONS = 10, KEY = 'team-evolve-last', percent = x => Math.round(x * 100) + '%';
 const signed = x => { const n = Math.round(x * 100); return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0'; }, error = (w, n) => { const p = w / n; return 1.96 * Math.sqrt(Math.max(p * (1 - p), 0.02) / n); };
 const store = {get: () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, set: v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} }};
-export const helperCount = () => { const n = navigator.hardwareConcurrency || 2; return matchMedia('(pointer: coarse)').matches || n < 8 ? 1 : n < 12 ? 2 : 3; };
+// How many games run side by side. Each helper needs a processor core and about 120 MB of memory, so a phone uses one unless "Faster" is picked.
+export const phone = () => matchMedia('(pointer: coarse)').matches;
+export const helperCount = (fast = !phone()) => { const n = navigator.hardwareConcurrency || 2; return !fast ? 1 : phone() ? n >= 8 ? 3 : n >= 6 ? 2 : 1 : n < 4 ? 1 : n < 8 ? 2 : n < 12 ? 3 : 4; };
+/** The first helper downloads the bot; the others read it from the browser's cache. onStart gets each one at once, so it can be stopped while loading. */
+export async function startHelpers(news, {count = helperCount(), alive = () => true, onStart = () => {}} = {}) {
+  const list = [], add = async i => { const h = startHelper(news(i)); onStart(h); await h.ready; list.push(h); };
+  await add(0); for (let i = 1; alive() && i < count; i++) try { await add(i); } catch { break; } // one at a time: loading is when each needs the most memory
+  return list;
+}
 
 const clock = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -25,27 +33,30 @@ export function startHelper(onNews) {
 }
 
 /** page: {el, button, sprite, samples, team() -> sets, legal() -> bool, checking() -> bool, use(change)}. */
-export function createEvolve(L, {el, button, sprite, samples, team, legal, checking, use}) {
-  const locked = new Set() /* Pokemon ids */, open = new Set() /* generations unfolded */; let run = null, mode = 'all', size = helperCount() > 1 ? 'normal' : 'quick', meta = null, drawn = '';
+export function createEvolve(L, {el, button, sprite, samples, team, legal, checking, use, started = () => {}}) {
+  const locked = new Map() /* Pokemon id -> 'mon' (its set may change) or 'all' */, open = new Set() /* generations unfolded */; const kept = (() => { try { return JSON.parse(localStorage.getItem('team-evolve-settings')) || {}; } catch { return {}; } })(), one = (v, list, other) => list.includes(v) ? v : other;
+  for (const [mon, how] of Array.isArray(kept.locks) ? kept.locks : []) if (L.mons.has(mon) && (how === 'mon' || how === 'all')) locked.set(mon, how);
+  let run = null, mode = one(kept.mode, ['all', 'swaps', 'tweaks'], 'all'), size = one(kept.size, Object.keys(SIZES), phone() ? 'quick' : 'normal'), speed = one(kept.speed, ['light', 'fast'], phone() ? 'light' : 'fast'), meta = null, drawn = '';
   const svg = (tag, attrs = {}, text) => { const x = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v); if (text !== undefined) x.textContent = text; return x; };
   const nameOf = id => L.mons.get(id).n, pic = (mon, cls = 's32') => { const i = sprite(mon, cls); i.alt = nameOf(mon); i.title = i.alt; return i; }, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const group = (label, entries, get, set) => { const box = el('div', 'seg tb-mode'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', label); for (const [k, text] of entries) { const b = button('', () => { set(k); refresh(); }, text); b.dataset.k = k; box.append(b); } box.show = () => { for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.k === get())); }; return box; };
-  const intro = el('p', '', `Your team evolves in generations. Each one tries ${CHALLENGERS} small changes, plays them against the meta (40 published tournament teams), and keeps the best if it looks like a real gain.`);
-  const keepBox = el('div', 'tb-keep'), modeBox = group('What to change', [['all', 'Anything'], ['swaps', 'Pokémon'], ['tweaks', 'Sets and moves']], () => mode, k => { mode = k; }), sizeBox = group('Games per generation', [['quick', 'Quick'], ['normal', 'Normal'], ['long', 'Long']], () => size, k => { size = k; }), sizeNote = el('p', 'small muted');
+  const group = (label, entries, get, set) => { const box = el('div', 'seg tb-mode'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', label); for (const [k, text] of entries) { const b = button('', () => { set(k); remember(); refresh(); }, text); b.dataset.k = k; box.append(b); } box.show = () => { for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.k === get())); }; return box; };
+  const remember = () => { try { localStorage.setItem('team-evolve-settings', JSON.stringify({mode, size, speed, locks: [...locked]})); } catch {} };
+  const intro = el('p', '', `Your team evolves in generations. Each one tries ${CHALLENGERS} small changes, plays them against the site’s ready-made Reg M-D teams, and keeps the best if it looks like a real gain.`);
+  const keepBox = el('div', 'tb-keep'), modeBox = group('What to change', [['all', 'Anything'], ['swaps', 'Pokémon'], ['tweaks', 'Sets and moves']], () => mode, k => { mode = k; }), sizeBox = group('Games per generation', [['quick', 'Quick'], ['normal', 'Normal'], ['long', 'Long']], () => size, k => { size = k; }), sizeNote = el('p', 'small muted'), speedBox = group('Speed', [['light', 'Light'], ['fast', 'Faster']], () => speed, k => { speed = k; }), speedNote = el('p', 'small muted'), chosen = el('p', 'small muted tb-chosen');
   const start = button('primary', () => begin(false), 'Evolve'), more = button('primary', () => begin(true), 'Keep evolving'), stop = button('', halt, 'Stop'), check = button('', () => verify(), 'Run the final check');
-  const setup = el('details', 'tb-evset', el('summary', '', 'Settings'), el('h4', '', 'What to change'), modeBox, el('h4', '', 'Games per generation'), sizeBox, sizeNote, el('h4', '', 'Keep these'), el('p', 'small muted', 'Evolve won’t touch the Pokémon you select.'), keepBox); setup.open = true;
-  const live = el('div', 'tb-live'), dots = el('div', 'tb-dots'), pulse = el('p', 'tb-pulse small muted'), line = el('p', 'tb-evline'), bar = el('progress'), nowBox = el('div', 'tb-now'), chart = el('figure', 'tb-evchart'), verdict = el('div', 'tb-check'), list = el('ol', 'tb-gens');
+  const setup = el('details', 'tb-evset', el('summary', '', 'Settings'), el('h4', '', 'What to change'), modeBox, el('h4', '', 'Games per generation'), sizeBox, sizeNote, el('h4', '', 'Speed'), speedBox, speedNote, el('h4', '', 'Lock'), el('p', 'small muted', 'Tap once to keep a Pokémon but let its set change. Tap again to lock the set too.'), keepBox); setup.open = true;
+  const live = el('div', 'tb-live'), dots = el('div', 'tb-dots'), pulse = el('p', 'tb-pulse small muted'), line = el('p', 'tb-evline'), bar = el('progress'), nowBox = el('div', 'tb-now'), cutBox = el('section', 'tb-cut'), bestBox = el('section', 'tb-best'), chart = el('figure', 'tb-evchart'), verdict = el('div', 'tb-check'), list = el('ol', 'tb-gens');
   line.setAttribute('role', 'status'); bar.setAttribute('aria-label', 'Progress'); bar.max = 1;
   const foot = el('p', 'small muted', 'The site’s bot plays both sides, with open team sheets, best of one, so treat the numbers as a hint. Teams that look like more tournament line-ups come up more often. A win rate only counts games played after a team was picked. It all runs on your device, works offline once the site is saved, and is kept here if you close the page.');
-  const box = el('div', '', el('h3', '', 'Evolve'), intro, setup, el('div', 'tb-actions tb-evgo', start, more, stop, check), line, bar, pulse, verdict, chart, nowBox, live, dots, list, foot);
+  const box = el('div', '', el('h3', '', 'Evolve'), intro, setup, chosen, el('div', 'tb-actions tb-evgo', start, more, stop, check), line, bar, pulse, verdict, bestBox, cutBox, chart, nowBox, live, dots, list, el('details', 'tb-evset tb-how', el('summary', '', 'How this works'), foot));
 
   // The last run is kept in this browser, so a phone that drops the page doesn't lose it.
-  const old = store.get(); if (old?.v === 1 && old.gens?.length && old.gens.every(g => g.sets?.length === 6 && g.sets.every(s => L.mons.has(s.mon)) && g.tried.every(t => t.sets.every(s => L.mons.has(s.mon)))) && old.field === field()) run = {live: false, gens: old.gens, check: old.check, state: null, error: '', helpers: [], played: 0, results: [], why: old.why || 'stopped', restored: true}; setup.open = !run;
+  const old = store.get(); if (old?.v === 1 && Array.isArray(old.gens) && (old.gens.length || old.cut) && (!old.cut || [old.cut.sets, ...[...old.cut.rows, ...old.cut.leading].map(r => r.sets)].every(x => x.every(s => L.mons.has(s.mon)))) && old.gens.every(g => g.sets?.length === 6 && g.sets.every(s => L.mons.has(s.mon)) && g.tried.every(t => t.sets.every(s => L.mons.has(s.mon)))) && old.field === field()) run = {live: false, gens: old.gens, check: old.check, cut: old.cut || null, state: null, error: '', helpers: [], played: 0, results: [], why: old.why || 'stopped', restored: true}; setup.open = !run; setup.addEventListener('toggle', () => refresh());
   function field() { meta ||= metaTeams(L, samples()); return meta.map(t => t.id).join(); }
-  const save = () => { if (run?.gens.length) store.set({v: 1, field: field(), gens: run.gens, check: run.check, why: run.why}); };
+  const save = () => { if (run?.gens.length || run?.cut) store.set({v: 1, field: field(), gens: run.gens, check: run.check, why: run.why, cut: run.cut}); };
 
   const end = r => { r.live = false; for (const h of r.helpers) h.stop(); r.helpers = []; clearInterval(r.clock); r.awake?.release().catch(() => {}); };
-  function halt() { if (!run?.live) return; run.why = 'stopped'; end(run); save(); refresh(); }
+  function halt() { if (!run?.live) return; run.why = 'stopped'; if (!run.checking) run.cut = partial(run.state); else if (run.checking.last[1] >= 24) run.check = {...run.checking, done: false}; run.checking = null; end(run); save(); refresh(); }
   /** Starts the helpers for `me`. False when it was stopped meanwhile. */
   async function ready(me) {
     const news = who => data => {
@@ -55,20 +66,22 @@ export function createEvolve(L, {el, button, sprite, samples, team, legal, check
       if (data.played) { me.played++; if (data.tag >= -1) { me.results.push(data); if (me.results.length > 48) me.results.shift(); } }
     };
     me.clock = setInterval(() => { if (me !== run) return; if (me.dirty) { me.dirty = false; refresh(); } else beat(); }, 250);
-    me.helpers = [startHelper(news(0))]; await me.helpers[0].ready; if (!me.live) return false;
-    // The first helper downloads the bot; the others then read it from the browser's cache.
-    while (me.helpers.length < helperCount()) me.helpers.push(startHelper(news(me.helpers.length)));
-    me.awake = await navigator.wakeLock?.request('screen').catch(() => null); // a phone that sleeps stops the games
+    me.helpers = await startHelpers(news, {count: helperCount(speed === 'fast'), alive: () => me.live, onStart: h => { if (me.live) me.helpers.push(h); else h.stop(); }}); if (!me.live) { for (const h of me.helpers) h.stop(); return false; }
+    await stayAwake(me);
     if (!me.live) { me.awake?.release().catch(() => {}); return false; } return true;
   }
-  const fresh = (gens, check) => ({live: true, gens, check, state: null, error: '', why: '', helpers: [], played: 0, at: performance.now(), from: performance.now(), news: performance.now(), loaded: new Map(), results: [], checking: null});
+  const stayAwake = async me => { me.awake = await navigator.wakeLock?.request('screen').catch(() => null); // a phone that sleeps stops the games
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && run?.live) { run.news = performance.now(); stayAwake(run); } }); // the browser drops it when you switch apps
+  const fresh = (gens, check) => ({live: true, gens, check, cut: null, state: null, error: '', why: '', helpers: [], played: 0, at: performance.now(), from: performance.now(), news: performance.now(), loaded: new Map(), results: [], checking: null});
+  const slots = (sets, how) => new Set(sets.flatMap((s, i) => locked.get(s.mon) === how ? [i] : []));
   const seed = () => Math.floor(Math.random() * 2 ** 31);
   async function begin(carry) {
-    halt(); const from = carry && run?.gens.length ? run.gens : [], sets = from.length ? latest(from) : structuredClone(team()), me = run = fresh(from.slice(), null); me.sets = sets; setup.open = false; open.clear(); drawn = ''; live.replaceChildren(); refresh();
+    halt(); started(); const from = carry && run?.gens.length ? run.gens : [], sets = from.length ? latest(from) : structuredClone(team()), me = run = fresh(from.slice(), null); me.sets = sets; setup.open = false; open.clear(); drawn = ''; live.replaceChildren(); refresh();
     try {
       field(); if (!await ready(me)) return;
       const out = await evolve({L, sets, meta, helpers: me.helpers.map(h => h.ask), seed: seed(), games: SIZES[size], generations: GENERATIONS, from: me.gens, stopped: () => !me.live,
-        options: now => ({locked: new Set(now.flatMap((s, i) => locked.has(s.mon) ? [i] : [])), swaps: mode !== 'tweaks', tweaks: mode !== 'swaps', perSlot: helperCount() > 1 ? 8 : 5}),
+        options: now => ({locked: slots(now, 'all'), kept: slots(now, 'mon'), swaps: mode !== 'tweaks', tweaks: mode !== 'swaps', perSlot: speed === 'fast' ? 8 : 5}),
         onUpdate: s => { if (me.state?.phase !== s.phase || me.state?.now !== s.now) me.from = performance.now(); if (s.gens.length > me.gens.length) { me.gens = s.gens.slice(); me.results = []; if (me === run) save(); } me.state = {...s}; me.dirty = true; me.news = performance.now(); }});
       if (!me.live) return; me.gens = out.gens.slice(); me.why = out.phase; me.state = null;
       if (timeline(me.gens).some(p => p.kept)) await finalCheck(me);
@@ -84,7 +97,7 @@ export function createEvolve(L, {el, button, sprite, samples, team, legal, check
     if (out.last[1]) me.check = {...out, sets: last, done: out.last[1] >= games * 0.9}; me.checking = null;
   }
   async function verify() {
-    if (run?.live || !run?.gens.length) return; const why = run.why, me = run = fresh(run.gens, run.check); me.why = why; refresh();
+    if (run?.live || !run?.gens.length) return; const {why, cut} = run, me = run = fresh(run.gens, run.check); Object.assign(me, {why, cut}); refresh();
     try { if (await ready(me)) await finalCheck(me); } catch (e) { if (me.live) me.error = e.message; }
     if (me.live) end(me); me.checking = null; me.why = why; if (me === run) { save(); refresh(); }
   }
@@ -106,7 +119,7 @@ export function createEvolve(L, {el, button, sprite, samples, team, legal, check
     const game = `${run.gens.length}/${!!run.checking}/${b.tag}/${b.foe}/${b.at}`; if (run.game !== game || b.turn < run.turn) { bars.clear(); run.game = game; } run.turn = b.turn;
     const side = (name, sets, team, k) => el('div', 'tb-lside', el('strong', '', name), el('div', 'tb-lmons', ...team.mons.map(m => ({m, o: m.on ? 0 : 1})).sort((x, y) => x.o - y.o).map(({m}) => monNode(k + m.slot, sets[m.slot], m))));
     const who = m => L.mons.get((m.mine ? own : foe.sets)[m.slot]?.mon)?.n;
-    live.replaceChildren(el('p', 'small muted', `One of the games, live. Turn ${Math.max(1, b.turn)}`), side(titleNow(b.tag), own, b.mine, 'a'), side(foe.credit.owner, foe.sets, b.theirs, 'b'),
+    live.replaceChildren(el('p', 'small muted', `One of the games, live. Turn ${Math.max(1, b.turn)}`), side(titleNow(b.tag), own, b.mine, 'a'), side(foe.name, foe.sets, b.theirs, 'b'),
       el('p', 'tb-lmoves small', b.moves.length ? b.moves.slice(-4).map(m => `${who(m)} used ${m.move}`).join(' · ') : 'Choosing moves…'));
   }
   function drawDots() {
@@ -125,10 +138,26 @@ export function createEvolve(L, {el, button, sprite, samples, team, legal, check
   // ---- the generation being played ----
   function drawNow() {
     const n = run?.live && !run.checking && run.state?.now; nowBox.hidden = !n || run.state.phase !== 'play'; if (nowBox.hidden) return;
-    const rate = t => t.games ? percent(t.wins / t.games) : '–', row = (image, name, t, note, cls) => el('li', cls, image, el('span', 'grow', name, note ? el('span', 'small muted', note) : ''), el('b', '', rate(t)), el('span', 'small muted tb-n', `${t.games} games`));
+    const rate = t => t.games ? percent(t.wins / t.games) : '–', row = (image, name, t, note, cls, more) => el('li', cls, image, el('span', 'grow', name, note ? el('span', 'small muted', note) : ''), el('b', '', rate(t)), el('span', 'small muted tb-n', `${t.games} games`), more || '');
     const lead = n.rows.filter(r => !r.out && r.s.n >= 16).sort((a, b) => likely(b.s) - likely(a.s))[0];
     nowBox.replaceChildren(el('h4', '', `Generation ${n.n}: who beats the meta more?`), el('ul', 'tb-race', row(el('span', 'tb-crest', run.gens.length ? `${run.gens.length}` : '0'), run.gens.length ? 'The team so far' : 'Your team', n.me, '', 'me'),
-      ...n.rows.map(r => row(pic(r.change.sets[r.change.slot].mon), r.change.text, r, r.out ? 'Dropped out halfway' : r === lead && likely(r.s) > 0 ? 'In front' : '', r.out ? 'out' : r === lead && likely(r.s) > 0 ? 'lead' : ''))));
+      ...n.rows.map(r => row(pic(r.change.sets[r.change.slot].mon), r.change.text, r, r.out ? 'Dropped out halfway' : r === lead && likely(r.s) > 0 ? 'In front' : '', r.out ? 'out' : r === lead && likely(r.s) > 0 ? 'lead' : '', changes(n.sets, r.change.sets, false)))));
+  }
+
+  // ---- the best team so far, up front whenever nothing is running ----
+  let bestShown = '';
+  function drawBest(pts) {
+    const p = pts.at(-1), show = !run?.live && p && pts.some(x => x.kept); bestBox.hidden = !show; if (!show) { bestShown = ''; return; }
+    const sign = JSON.stringify([p.n, p.games, team()]); if (sign === bestShown) return; bestShown = sign;
+    bestBox.replaceChildren(el('h4', '', 'Best team so far'), lineup(p.sets, differences(L, pts[0].sets, p.sets).map(d => d.slot)), el('p', 'small muted', 'Everything that changed from your first team:'), changes(pts[0].sets, p.sets), el('div', 'tb-actions', applied(p.sets, `Generation ${p.n}`)));
+  }
+
+  // ---- what an unfinished generation had found when you stopped ----
+  let cutShown = '';
+  function drawCut() {
+    const c = !run?.live && run?.cut; cutBox.hidden = !c; if (!c) { cutShown = ''; return; } const sign = JSON.stringify([c.n, c.games, team()]); if (sign === cutShown) return; cutShown = sign;
+    const head = c.rows[0], few = c.games < 30, item = r => el('li', r.out ? 'out' : r === head && r.gain > 0 ? 'lead' : '', el('div', 'tb-cuthead', pic(r.sets[r.slot].mon), el('span', 'grow', el('strong', '', r.text), el('span', 'small muted', r.games ? r.out ? 'Dropped out halfway' : r.games < 30 ? 'Too early to tell' : `Likely gain so far: ${signed(r.gain)}` : 'The bot’s guess from team preview')), el('span', 'tb-rate', el('b', '', r.games ? percent(r.wins / r.games) : r.guess === null ? '–' : '~' + percent(r.guess)), r.games ? el('span', 'small muted', `${r.games} games`) : '')), changes(c.sets, r.sets, false), applied(r.sets, r.text));
+    cutBox.replaceChildren(el('h4', '', `Generation ${c.n}, not finished`), el('p', 'small', c.rows.length ? `${c.n > 1 ? 'The team so far' : 'Your team'} won ${percent(c.wins / c.games)} of ${c.games} games when you stopped. ${few ? 'That is too few to trust, so treat this as a first look.' : head.gain > 0 ? `“${head.text}” was in front.` : 'Nothing was clearly ahead of it yet.'}` : 'No round of games had finished yet. These are early favourites from team preview only, so they can still change.'), el('ul', 'tb-cutlist', ...(c.rows.length ? c.rows : c.leading.slice(0, 3)).map(item)));
   }
 
   // ---- win rate by generation ----
@@ -153,8 +182,8 @@ export function createEvolve(L, {el, button, sprite, samples, team, legal, check
   // ---- the generations ----
   const applied = (sets, text) => { const b = button('', () => use({sets, slot: 0, text}), 'Use this team'); if (same(team(), sets)) { b.textContent = 'On your team now'; b.disabled = true; } return b; };
   const lineup = (sets, slots = []) => el('span', 'tb-line tb-lineup', ...sets.map((s, i) => { const p = pic(s.mon, 's40'); if (slots.includes(i)) p.classList.add('new'); return p; }));
-  function changes(before, after) {
-    return el('ul', 'tb-diff', ...differences(L, before, after).map(d => el('li', '', d.was ? el('span', 'tb-swap', pic(d.was), el('span', '', '→'), pic(d.mon)) : pic(d.mon), el('span', 'grow', el('strong', '', d.was ? `${nameOf(d.was)} → ${nameOf(d.mon)}` : nameOf(d.mon)), ...d.lines.map(t => el('span', 'small', t))))));
+  function changes(before, after, names = true) {
+    return el('ul', 'tb-diff' + (names ? '' : ' plain'), ...differences(L, before, after).map(d => el('li', '', !names ? '' : d.was ? el('span', 'tb-swap', pic(d.was), el('span', '', '→'), pic(d.mon)) : pic(d.mon), el('div', 'grow', names ? el('strong', '', d.was ? `${nameOf(d.was)} → ${nameOf(d.mon)}` : nameOf(d.mon)) : '', el('dl', 'tb-dl', ...d.lines.flatMap(([k, t]) => [el('dt', '', k), el('dd', '', t)]))))));
   }
   function card(p, pts) {
     const g = p.n ? run.gens[p.n - 1] : null, before = p.n ? pts[p.n - 1] : null, last = p.n === pts.length - 1, li = el('li', 'tb-gen' + (p.same ? ' same' : '') + (last ? ' last' : '')); li.dataset.n = p.n;
@@ -162,13 +191,13 @@ export function createEvolve(L, {el, button, sprite, samples, team, legal, check
     li.append(el('div', 'tb-genhead', el('span', 'tb-crest', String(p.n)), el('h4', '', p.n ? `Generation ${p.n}` : 'Your team'), rate));
     if (!p.n) { li.append(lineup(p.sets)); }
     else if (p.same) li.append(el('p', 'small', `Nothing clearly better. Tried ${g.tried.map(t => t.text).join('; ')}.`));
-    else { const slots = differences(L, before.sets, p.sets).map(d => d.slot); li.append(changes(before.sets, p.sets), el('p', 'small muted', `Likely gain: ${signed(p.kept.gain)} ${Math.abs(Math.round(p.kept.gain * 100)) === 1 ? 'point' : 'points'}. It won ${percent(p.kept.wins / p.kept.games)} in its trial, and ${g.games ? `the team before it ${percent(g.wins / g.games)}` : 'the team before it was not played'} on the same opponents.`), lineup(p.sets, slots)); }
+    else { const slots = differences(L, before.sets, p.sets).map(d => d.slot); li.append(changes(before.sets, p.sets), el('p', 'small muted', `Likely gain: ${signed(p.kept.gain)} ${Math.abs(Math.round(p.kept.gain * 100)) === 1 ? 'point' : 'points'}, after allowing for luck. It won ${percent(p.kept.wins / p.kept.games)} in its trial, and ${g.games ? `the team before it ${percent(g.wins / g.games)}` : 'the team before it was not played'} on the same opponents.`), lineup(p.sets, slots)); }
     const row = el('div', 'tb-actions'); if (!p.same) row.append(applied(p.sets, p.n ? `Generation ${p.n}` : 'Your first team'));
     const next = run.gens[p.n], facts = el('details', 'tb-genmore'); facts.open = open.has(p.n); facts.addEventListener('toggle', () => { facts.open ? open.add(p.n) : open.delete(p.n); }); facts.append(el('summary', '', 'Details'));
     if (g) facts.append(el('h5', '', `Tried in generation ${p.n}`), el('ul', 'tb-race', el('li', 'me', el('span', 'tb-crest', String(p.n - 1)), el('span', 'grow', p.n > 1 ? 'The team before' : 'Your team'), el('b', '', g.games ? percent(g.wins / g.games) : '–'), el('span', 'small muted tb-n', `${g.games} games`)),
-      ...g.tried.map((t, i) => el('li', i === g.kept ? 'lead' : t.out ? 'out' : '', pic(t.sets[t.slot].mon), el('span', 'grow', t.text, el('span', 'small muted', i === g.kept ? 'Kept' : t.out ? 'Dropped out halfway' : `Likely ${signed(t.gain)}`)), el('b', '', t.games ? percent(t.wins / t.games) : '–'), el('span', 'small muted tb-n', `${t.games} games`)))));
+      ...g.tried.map((t, i) => el('li', i === g.kept ? 'lead' : t.out ? 'out' : '', pic(t.sets[t.slot].mon), el('span', 'grow', t.text, el('span', 'small muted', i === g.kept ? 'Kept' : t.out ? 'Dropped out halfway' : `Likely gain: ${signed(t.gain)}`)), el('b', '', t.games ? percent(t.wins / t.games) : '–'), el('span', 'small muted tb-n', `${t.games} games`), i === g.kept || t.out ? '' : changes(g.sets, t.sets, false)))));
     if (next?.guess) {
-      const m = matchups(next), side = (title, some) => [el('h5', '', title), el('ul', 'tb-race', ...some.map(x => el('li', '', el('span', 'tb-line', ...meta[x.i].sets.map(s => pic(s.mon, 's24'))), el('span', 'grow', meta[x.i].credit.owner), el('b', x.rate < 0.42 ? 'bad' : x.rate > 0.58 ? 'good' : '', percent(x.rate)))))];
+      const m = matchups(next), side = (title, some) => [el('h5', '', title), el('ul', 'tb-race', ...some.map(x => el('li', '', el('span', 'tb-line', ...meta[x.i].sets.map(s => pic(s.mon, 's24'))), el('span', 'grow', meta[x.i].name), el('b', x.rate < 0.42 ? 'bad' : x.rate > 0.58 ? 'good' : '', percent(x.rate)))))];
       facts.append(...side('Hardest opponents', m.slice(0, 4)), ...side('Easiest opponents', m.slice(-3).reverse()), el('p', 'small muted', 'A few games each plus the bot’s guess from team preview, so only a rough sign.'));
     }
     if (facts.childElementCount > 1) li.append(row, facts); else if (row.childElementCount) li.append(row);
@@ -176,24 +205,26 @@ export function createEvolve(L, {el, button, sprite, samples, team, legal, check
   }
   function drawVerdict(pts) {
     const c = run?.checking || run?.check; verdict.hidden = !c || !c.last[1]; if (verdict.hidden) return;
-    const a = c.first[0] / c.first[1], b = c.last[0] / c.last[1], sure = c.mean - c.half > 0 ? 'The evolved team is clearly better.' : c.mean + c.half < 0 ? 'The evolved team is clearly worse. Keep your first one.' : c.mean > 0.02 ? 'The evolved team looks better, but this many games can’t rule out luck.' : c.mean < -0.02 ? 'The gains did not hold up. Keep your first team, or run longer generations.' : 'No real difference in this many games.';
-    verdict.replaceChildren(el('h4', '', run.checking ? 'Final check, running' : 'Final check'), el('div', 'tb-vs', el('span', '', el('b', '', percent(a)), 'Your first team'), el('span', 'tb-arrow', '→'), el('span', '', el('b', '', percent(b)), 'Evolved team')), el('p', 'small', `${run.checking ? '' : sure + ' '}${c.last[1]} new games each against the meta, same opponents and same luck. Difference ${signed(c.mean)}, give or take ${Math.round(c.half * 100)}.`));
+    const a = c.first[0] / c.first[1], b = c.last[0] / c.last[1], short = !run.checking && !c.done, sure = short ? 'Stopped early, so it is too soon to tell.' : c.mean - c.half > 0 ? 'The evolved team is clearly better.' : c.mean + c.half < 0 ? 'The evolved team is clearly worse. Keep your first one.' : c.mean > 0.02 ? 'The evolved team looks better, but this many games can’t rule out luck.' : c.mean < -0.02 ? 'The evolved team did a little worse, but this many games can’t rule out luck. Your first team is the safer pick.' : 'No real difference in this many games.';
+    verdict.replaceChildren(el('h4', '', run.checking ? 'Final check, running' : short ? `Final check, stopped at ${c.last[1]} of ${c.total}` : 'Final check'), el('div', 'tb-vs', el('span', '', el('b', '', percent(a)), 'Your first team'), el('span', 'tb-arrow', '→'), el('span', '', el('b', '', percent(b)), 'Evolved team')), el('p', 'small', `${run.checking ? '' : sure + ' '}${c.last[1]} new games each against the meta, same opponents and same luck. Difference ${signed(c.mean)}, give or take ${Math.round(c.half * 100)}.`));
   }
   function refresh() {
     const sets = team(), ok = sets.length === 6 && legal(), s = run?.state, on = !!run?.live, c = run?.checking, gens = run?.gens || [], pts = run ? timeline(gens, c || run.check, s?.now) : [], changed = pts.some(p => p.kept);
-    setup.hidden = on; start.hidden = on; stop.hidden = !on; start.disabled = !ok || sets.every(s => locked.has(s.mon)); more.hidden = on || !gens.length; check.hidden = on || !changed || !!(run.check?.done && same(run.check.sets, latest(gens)));
-    start.textContent = gens.length ? 'Start over' : 'Evolve'; start.classList.toggle('primary', !gens.length); modeBox.show(); sizeBox.show(); sizeNote.textContent = `${SIZES[size]} games for each team in a generation. ${{quick: 'Fast, but luck decides more often.', normal: 'A fair balance.', long: 'Slow and the most reliable. Best on a computer.'}[size]} It runs up to ${GENERATIONS} generations.`;
-    if (!on) keepBox.replaceChildren(...sets.map((set, i) => { const b = button('tb-keepmon', () => { locked.has(set.mon) ? locked.delete(set.mon) : locked.add(set.mon); refresh(); keepBox.children[i].focus(); }, sprite(set.mon, 's40')), n = nameOf(set.mon); b.setAttribute('aria-label', `Keep ${n}`); b.title = n; b.setAttribute('aria-pressed', String(locked.has(set.mon))); return b; }));
-    bar.hidden = !on; drawBoard(); drawDots(); beat(); drawNow(); drawVerdict(pts); drawChart(pts);
+    setup.hidden = on; start.hidden = on; stop.hidden = !on; const stuck = list => list.length > 0 && list.every(s => locked.get(s.mon) === 'all' || mode === 'swaps' && locked.has(s.mon)); start.disabled = !ok || stuck(sets); more.disabled = stuck(latest(gens) || []); more.hidden = on || !gens.length; check.hidden = on || !changed || !!(run.check?.done && same(run.check.sets, latest(gens)));
+    start.textContent = gens.length ? 'Start over' : 'Evolve'; start.classList.toggle('primary', !gens.length); modeBox.show(); sizeBox.show(); speedBox.show(); speedNote.textContent = speed === 'fast' ? `Runs ${helperCount(true)} ${helperCount(true) === 1 ? 'game helper, all this device has room for' : 'game helpers at once'}. Each one uses about 120 MB more memory while it runs.` : 'One game helper. Uses the least memory and battery.';
+    chosen.hidden = on || setup.open; chosen.textContent = [{all: 'Anything can change', swaps: 'Pokémon only', tweaks: 'Sets and moves only'}[mode], {quick: 'Quick', normal: 'Normal', long: 'Long'}[size], ...(locked.size ? [`${sets.filter(s => locked.has(s.mon)).length} locked`] : []), ...(start.disabled && ok ? ['unlock a Pokémon to start'] : [])].join(' · '); sizeNote.textContent = `${SIZES[size]} games for each team in a generation. ${{quick: 'Fast, but luck decides more often.', normal: 'A fair balance.', long: 'Slow and the most reliable. Best on a computer.'}[size]} It runs up to ${GENERATIONS} generations.`;
+    if (!on) keepBox.replaceChildren(...sets.map((set, i) => { const b = button('tb-keepmon', () => { const how = locked.get(set.mon); how === 'all' ? locked.delete(set.mon) : locked.set(set.mon, how ? 'all' : 'mon'); remember(); refresh(); keepBox.children[i].focus(); }, sprite(set.mon, 's40'), el('span', '', {mon: 'Set can change', all: 'Locked'}[locked.get(set.mon)] || 'Free')), n = nameOf(set.mon); b.setAttribute('aria-label', `${n}: ${{mon: 'kept, its set can change', all: 'locked with its set'}[locked.get(set.mon)] || 'free to change'}`); b.title = n; b.dataset.lock = locked.get(set.mon) || ''; return b; }));
+    bar.hidden = !on; drawBoard(); drawDots(); beat(); drawNow(); drawBest(pts); drawCut(); drawVerdict(pts); drawChart(pts);
     const wins = gens.filter(g => g.kept >= 0).length, tally = `${gens.length} ${gens.length === 1 ? 'generation' : 'generations'}, ${wins} ${wins === 1 ? 'change' : 'changes'} kept`;
     line.className = 'tb-evline' + (run?.error ? ' bad' : run ? '' : ' small muted');
     if (!run) line.textContent = ok ? 'The first start loads the practice bot, about 115 MB. A phone needs a few minutes per generation; stop any time and carry on later.' : checking() ? 'Checking the rules…' : 'Needs six Pokémon that pass the rules check.';
     else if (run.error) line.textContent = `Evolve stopped: ${run.error}`;
     else if (c) { line.textContent = `Final check: your first team and the evolved one on new games. ${c.last[1]} of ${c.total} played.`; bar.value = c.last[1] / c.total; }
     else if (on && !s) { const got = Math.max(0, ...run.loaded.values()); line.textContent = got ? got < BOT_BYTES * 0.98 ? `Loading the practice bot: ${Math.round(got / 1e6)} of about ${Math.round(BOT_BYTES / 1e6)} MB…` : 'Starting the practice bot…' : 'Loading the practice bot…'; if (got && got < BOT_BYTES * 0.98) bar.value = got / BOT_BYTES; else bar.removeAttribute('value'); }
-    else if (on && s.phase === 'guess') { line.textContent = `Generation ${gens.length + 1}: picking ${CHALLENGERS} changes out of ${s.now?.ideas || 'many'}.${s.leading?.length ? ` Best so far: ${s.leading.join('; ')}.` : ''}`; bar.value = s.total ? s.done / s.total : 0; }
+    else if (on && s.phase === 'guess') { line.textContent = `Generation ${gens.length + 1}: picking ${CHALLENGERS} changes out of ${s.now?.ideas || 'many'}.${s.leading?.length ? ` Best so far: ${s.leading.slice(0, 3).map(x => x.change.text).join('; ')}.` : ''}`; bar.value = s.total ? s.done / s.total : 0; }
     else if (on) { line.textContent = `Generation ${gens.length + 1}: playing the changes against the meta. ${s.done} of ${s.total} games each.`; bar.value = s.total ? s.done / s.total : 0; }
-    else if (!gens.length) line.textContent = run.why === 'done' ? 'There was nothing to try. Unselect a Pokémon or pick “Anything”.' : 'Stopped before the first generation finished.';
+    else if (!gens.length && run.cut) line.textContent = 'Stopped during the first generation. Here is what it had so far.';
+    else if (!gens.length) line.textContent = run.why === 'done' ? 'There was nothing to try. Unlock a Pokémon or pick “Anything”.' : 'Stopped before the first generation finished.';
     else line.textContent = `${run.restored ? 'Your last run: ' : run.why === 'stopped' ? 'Stopped. ' : 'Finished. '}${tally}.${run.why === 'settled' ? ' Three in a row found nothing better, so it stopped.' : ''}`;
     // Newest first; redrawn only when something in it changed, so open details and focus stay put.
     const sign = JSON.stringify([pts.map(p => [p.wins, p.games]), gens.length, on, sets]); if (sign !== drawn) { drawn = sign; list.hidden = !gens.length; list.replaceChildren(...(gens.length ? pts.map(p => card(p, pts)).reverse() : [])); }

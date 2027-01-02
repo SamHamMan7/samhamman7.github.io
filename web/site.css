@@ -649,3 +649,5 @@ a.button.primary, a.button.primary:hover { color: var(--on-accent); }
 .team-chip[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .team-pic { width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; } .team-pics { display: flex; flex-wrap: wrap; }
 .team-sample { flex-wrap: wrap; } .team-sample .team-main { flex: 1 1 260px; } .team-sample .small { margin: 0; } .team-acts { display: flex; gap: 6px; }
+.panel.p-offline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; } .p-offline h2 { margin: 0; } .p-offline #download-offline { margin: 0; } .p-offline p { margin: 0; flex: 1 1 220px; } .p-offline progress { flex: 1 1 100%; margin: 0; }
+.p-teams a[target=_blank] { display: inline-block; padding: 8px 2px; }

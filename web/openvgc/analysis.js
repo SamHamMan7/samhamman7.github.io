@@ -4,7 +4,7 @@
 //   - your options, each played out one turn in the pinned Showdown simulator against those replies, then judged by the
 //     network's win estimate.
 // No page code and no worker globals, so the tests can run it in Node.
-import {channel, clone, matrix, pending, policy, seat, shared, sigmoid, together, weigh} from './lookahead.js';
+import {channel, clone, matrix, pending, policy, read, seat, shared, sigmoid, together, weigh} from './lookahead.js';
 import {chooseBring, valueProbs, OUTCOME_SEQ, VALUE_BRING_TEMP} from './preview.js';
 
 export const SETTINGS = {own: 6, foe: 5, seeds: 2, again: 4};
@@ -52,6 +52,8 @@ export class Analyst {
   async decide(yours) {
     const {net} = this.models, copy = s => clone(this.seats[s], this.share), req = this.request('p1'), theirs = this.request('p2');
     const own = await policy(net, copy('p1'), req, this.legal(req)), foe = theirs ? await policy(net, copy('p2'), theirs, this.legal(theirs), .0005, this.record.skill, this.dex) : {rows: [{command: '', p: 1}], value: null};
+    // While only you choose (a replacement), the other side still has its own view of the position. Yours alone is too hopeful.
+    if (!theirs) try { foe.value = (await net.encode(read(copy('p2'), null).obs)).value; } catch (e) { this.fault ??= e; }
     const replies = foe.rows.filter((x, i) => !i || x.p >= .02).slice(0, this.o.foe), options = own.rows.slice(0, this.o.own);
     if (yours && !options.some(x => x.command === yours)) options.push({command: yours, p: own.rows.find(x => x.command === yours)?.p ?? 0});
     const seeds = (from, n) => Array.from({length: n}, (_, k) => [1 + (from + k) * 101, 2, 3, 4 + this.battle.turn].join(',')), fault = e => { this.fault ??= e; };

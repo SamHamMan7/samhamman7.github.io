@@ -43,14 +43,14 @@ export function validateChampionsTeam(paste){
 }
 const randomSeed=()=>Array.from(crypto.getRandomValues(new Uint16Array(4)));
 class Session{
- constructor({teamPaste,opponentTeamPaste='',seed,difficulty='Very Strong',informationMode='bo3',rotation=null,skill=null,look=0}){
+ constructor({teamPaste,opponentTeamPaste='',seed,difficulty='Very Strong',informationMode='bo3',rotation=null,skill=null,look=0,watch=false}){
   if(!['bo1','bo3'].includes(informationMode))throw Error('Invalid Champions information mode');
-  Object.assign(this,{teamPaste,opponentTeamPaste,seed:seed||randomSeed(),difficulty,informationMode,rotation,skill,look,turn:0,ended:false,request:null,token:0,pending:null,closed:false,log:[],recorded:false});
+  Object.assign(this,{teamPaste,opponentTeamPaste,seed:seed||randomSeed(),difficulty,informationMode,rotation,skill,look,watch,turn:0,ended:false,request:null,token:0,pending:null,closed:false,log:[],recorded:false});
   let s=this.seed.reduce((a,w)=>Math.imul(a^w,16777619)>>>0,2166136261);this.random=()=>{s=(s+0x6d2b79f5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
  }
  async start(){
-  const v=validateChampionsTeam(this.teamPaste);if(v.errors.length)throw Error(v.errors.join('\n'));
-  const packed=sim.Teams.pack(v.team);this.packed=packed;
+  // Watching: the bot plays both sides with its own teams.
+  let packed;if(this.watch)packed=nextTeam(this.seed.map(x=>(x*31+7)%65536)).packed;else{const v=validateChampionsTeam(this.teamPaste);if(v.errors.length)throw Error(v.errors.join('\n'));packed=sim.Teams.pack(v.team);}this.packed=packed;
   // The player may pick the team Discharge plays (a sample or their own); it is played as given.
   if(this.opponentTeamPaste){const o=validateChampionsTeam(this.opponentTeamPaste);if(o.errors.length)throw Error('Opponent team: '+o.errors.join('\n'));this.aiTeam={id:'chosen',packed:sim.Teams.pack(o.team)};}
   else this.aiTeam=nextTeam(this.seed,this.rotation);
@@ -58,27 +58,28 @@ class Session{
   void this.consumeP1();void this.consumeP2();
   for(const c of ['omniscient','spectator','p3','p4'])void(async()=>{try{for await(const _ of this.streams[c]){}}catch{}})();
   await this.streams.omniscient.write(`>start ${JSON.stringify({formatid:FORMAT,seed:this.seed})}`);
-  await this.streams.omniscient.write(`>player p1 ${JSON.stringify({name:'You',team:packed})}`);
-  await this.streams.omniscient.write(`>player p2 ${JSON.stringify({name:'Discharge',team:this.aiTeam.packed})}`);
+  await this.streams.omniscient.write(`>player p1 ${JSON.stringify({name:this.watch?'Discharge 1':'You',team:packed})}`);
+  await this.streams.omniscient.write(`>player p2 ${JSON.stringify({name:this.watch?'Discharge 2':'Discharge',team:this.aiTeam.packed})}`);
   if(this.informationMode==='bo3')await this.streams.omniscient.write('>show-openteamsheets');
  }
  async consumeP1(){
-  try{for await(const chunk of this.streams.p1){if(this.closed)return;let seen=false;const lines=[];
+  try{const bot=this.watch?await this.bot('p1'):null;for await(const chunk of this.streams.p1){if(this.closed)return;let seen=false;const lines=[];
    for(const line of chunk.split('\n')){if(!line)continue;if(line.startsWith('|request|')){this.request=JSON.parse(line.slice(9));seen=true;continue;}lines.push(line);
     const t=line.match(/^\|turn\|(\d+)$/);if(t)this.turn=+t[1];if(line.startsWith('|win|')||line==='|tie')this.ended=true;if(line.startsWith('|error|'))postMessage({type:'error',message:line.slice(7)});}
    if(lines.length)postMessage({type:'update',side:'p1',view:{turn:this.turn,ended:this.ended,request:this.request},lines});
    // After the game only: everything needed to replay it for the review page.
    if(this.ended&&!this.recorded){this.recorded=true;postMessage({type:'record',record:{v:1,format:FORMAT,seed:this.seed,p1:this.packed,p2:this.aiTeam.packed,informationMode:this.informationMode,difficulty:this.difficulty,...(this.skill?{skill:this.skill}:{}),opponent:'openvgc-0.3.1-policy',choices:this.log}});}
+   if(bot){await bot(chunk);continue;}
    if(seen&&!this.ended){this.pending=++this.token;postMessage({type:'request',side:'p1',token:this.pending,view:{turn:this.turn,ended:false,request:this.request,format:FORMAT}});}
   }}catch(e){if(!this.closed)postMessage({type:'error',message:e.message});}
  }
- async consumeP2(){
-  try{
+ /** One seat of the bot: give it each chunk of its stream and it answers. */
+ async bot(side){
    const {practicePlayer}=await import(new URL('./openvgc/practice.js',import.meta.url).href);
-   const player=await practicePlayer({baseStats:s=>dex.species.get(s).baseStats,rng:this.random,skill:this.skill,dex,look:this.look,battle:()=>this.stream.battle,legalFor:enumerateChampionsActions,open:this.informationMode==='bo3'});
+   const player=await practicePlayer({baseStats:s=>dex.species.get(s).baseStats,rng:this.random,skill:this.skill,dex,side,look:this.look,battle:()=>this.stream.battle,legalFor:enumerateChampionsActions,open:this.informationMode==='bo3'});
    const open=this.informationMode==='bo3', sheets=new Set();
    let request=null, submitted=-1, retries=0;
-   for await(const chunk of this.streams.p2){
+   return async chunk=>{
     if(this.closed||this.ended)return;
     player.receive(chunk);
     for(const line of chunk.split('\n')){
@@ -96,19 +97,27 @@ class Session{
      }
      if(line.startsWith('|win|')||line==='|tie')return;
     }
-    if(!request||request.wait)continue;
+    if(!request||request.wait)return;
     // Showdown can deliver the public OTS messages *after* the preview request.
-    if(request.teamPreview&&open&&(!sheets.has('p1')||!sheets.has('p2')))continue;
-    const command=await player.choose(request,enumerateChampionsActions(request),open);
+    if(request.teamPreview&&open&&(!sheets.has('p1')||!sheets.has('p2')))return;
+    // When it plays both sides they think one after the other: the network takes one caller at a time.
+    const mine=request,before=this.thinking;let free;this.thinking=new Promise(r=>{free=r;});await before;
+    let command;try{command=await player.choose(mine,enumerateChampionsActions(mine),open);}finally{free();}
     if(this.closed||this.ended)return;
     request=null;
-    submitted=this.log.push(['p2',command])-1;
-    await this.streams.p2.write(command);
+    submitted=this.log.push([side,command])-1;
+    await this.streams[side].write(command);
     await this.release();
-   }
+   };
+ }
+ async consumeP2(){
+  try{const play=await this.bot('p2');for await(const chunk of this.streams.p2){if(this.closed||this.ended)return;await play(chunk);}
   }catch(e){if(!this.closed&&!this.ended)postMessage({type:'error',message:'Could not run Discharge. '+e.message});}
  }
- async choose({side,token,choice}){if(side!=='p1'||this.closed||this.pending!==token)return;if(typeof choice!=='string'||choice.length>250||/[\r\n|>]/.test(choice))throw Error('Invalid battle command');this.held={token,choice};if(!this.botOwes())await this.release();}
+ async choose({side,token,choice}){if(side!=='p1'||this.closed||this.pending!==token)return;if(typeof choice!=='string'||choice.length>250||/[\r\n|>]/.test(choice))throw Error('Invalid battle command');
+  // The timer ran out: the first four, or the first moves it can make. Written out, so the review can read it.
+  if(choice==='default'&&this.request){const all=this.request.teamPreview?[]:enumerateChampionsActions(this.request).map(j=>j.command);choice=this.request.teamPreview?'team 1234':all.find(c=>!/switch/.test(c))||all[0]||choice;}
+  this.held={token,choice};if(!this.botOwes())await this.release();}
  // Your choice stays here, unseen by the bot, until the bot has made its own. Until then it can be taken back.
  botOwes(){const side=this.stream?.battle?.sides?.[1];return !!side?.activeRequest&&!side.activeRequest.wait&&!side.isChoiceDone();}
  async release(){if(!this.held||this.closed||this.ended||this.held.token!==this.pending||this.botOwes())return;const {choice}=this.held;this.held=null;this.pending=null;postMessage({type:'sent'});this.log.push(['p1',choice]);await this.streams.p1.write(choice);}
@@ -396,7 +405,7 @@ let session=null,sandbox=null;
 self.onmessage=async({data})=>{
  try{
   if(data.type==='validate')return postMessage({type:'validation',validation:validateChampionsTeam(data.paste)});
-  if(data.type==='start'){await session?.close();const o=data.options||{};if(o.format!==FORMAT)throw Error("Unsupported Champions format");session=new Session({teamPaste:o.teamPaste,opponentTeamPaste:typeof o.opponentTeamPaste==='string'?o.opponentTeamPaste:'',seed:Array.isArray(o.seed)&&o.seed.length===4?o.seed:null,difficulty:o.difficulty,informationMode:o.informationMode||'bo3',rotation:o.rotation&&typeof o.rotation==='object'?{seed:o.rotation.seed|0,game:o.rotation.game|0}:null,skill:o.skill&&o.skill.slips>0?{slips:Math.min(1,+o.skill.slips),loose:Math.max(0,Math.min(1,+o.skill.loose||0)),rating:+o.skill.rating||1500}:null,look:Math.max(0,Math.min(1,+o.look||0))});await session.start();return;}
+  if(data.type==='start'){await session?.close();const o=data.options||{};if(o.format!==FORMAT)throw Error("Unsupported Champions format");session=new Session({teamPaste:o.teamPaste,opponentTeamPaste:typeof o.opponentTeamPaste==='string'?o.opponentTeamPaste:'',seed:Array.isArray(o.seed)&&o.seed.length===4?o.seed:null,difficulty:o.difficulty,informationMode:o.informationMode||'bo3',rotation:o.rotation&&typeof o.rotation==='object'?{seed:o.rotation.seed|0,game:o.rotation.game|0}:null,skill:o.skill&&o.skill.slips>0?{slips:Math.min(1,+o.skill.slips),loose:Math.max(0,Math.min(1,+o.skill.loose||0)),rating:+o.skill.rating||1500}:null,look:Math.max(0,Math.min(1,+o.look||0)),watch:!!o.watch});await session.start();return;}
   if(data.type==='calc')return postMessage({type:'calc',question:damageQuestion((data.seed>>>0)||1,{allowCrit:data.crit!==false}),token:data.token});
   if(data.type==='puzzle')return postMessage({type:'puzzle',puzzle:await newPuzzle((data.seed>>>0)||1)});
   if(data.type==='puzzle-answer')return postMessage({type:'puzzle-result',result:await answerPuzzle(data.choice)});

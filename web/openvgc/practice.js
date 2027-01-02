@@ -45,7 +45,8 @@ export function asCommand(text,req){
   return tokens.join(', ');
 }
 
-export async function loadModels(runtime){
+// small: use the compact network (Evolve and Test play thousands of games with it). Falls back to the full one.
+export async function loadModels(runtime,{small=false}={}){
   const manifest=JSON.parse(new TextDecoder().decode(await bytes('manifest.json')));
   if(manifest.source!==checkpoint||manifest.obs!==6||manifest.release!=='0.3.1') throw Error('Mismatched practice model');
   const ort=runtime??await import('./ort/ort.wasm.min.mjs');
@@ -58,9 +59,12 @@ export async function loadModels(runtime){
   const options=runtime?{intraOpNumThreads:1,interOpNumThreads:1}:{executionProviders:['wasm']};
   // Avoid three simultaneous compilations and their transient memory spikes.
   const ve=await loadVgcEngine();
-  const bringNet=await createBringNet(ort,await readGraph(manifest.graphs['bring-value']),options);
-  const net=await createNet(ort,{encode:await readGraph(manifest.graphs.encode),slot1:await readGraph(manifest.graphs.slot1),options});
-  return {ve,net,bringNet,ort};
+  let recipes=null;
+  if(small)try{const [text,{compact}]=await Promise.all([bytes('compact.json'),import('./compact.js')]),{graphs}=JSON.parse(new TextDecoder().decode(text));recipes=async(name,full)=>graphs[name].from===manifest.graphs[name].sha256?compact(full,graphs[name]):full;}catch{}
+  const graph=async name=>{const full=await readGraph(manifest.graphs[name]);if(!recipes)return full;try{return await recipes(name,full);}catch(error){console.warn(error.message);return full;}};
+  const bringNet=await createBringNet(ort,await graph('bring-value'),options);
+  const net=await createNet(ort,{encode:await graph('encode'),slot1:await graph('slot1'),options});
+  return {ve,net,bringNet,ort,small:!!recipes};
 }
 let ready;
 export const sharedModels=()=>ready??=loadModels().catch(error=>{ready=null;throw error;});

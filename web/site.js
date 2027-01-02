@@ -25,8 +25,6 @@
   const status = document.getElementById('download-status');
   const progress = document.getElementById('download-progress');
   let registration, downloading = false;
-  // The offline panel only takes space while there is something to do: it hides once the
-  // games are saved, and comes back if the browser ever clears them.
   const panel = button.closest('.panel');
   function show(message) { status.textContent = message; if (panel) panel.hidden = false; }
   function rpc(worker, type) {
@@ -41,7 +39,7 @@
   // `need` is what this device would download now: everything, or just the files that changed.
   function offer({need, update: changed}) {
     button.firstChild.textContent = changed ? 'Update offline copy ' : 'Download for offline ';
-    show(changed ? `The site changed since you saved it. Updating downloads ${mb(need)} MB and removes the old files.` : `Optional download: about ${mb(need)} MB. Use Wi-Fi before your trip.`);
+    show(changed ? `A new version is out (${mb(need)} MB).` : `Saves by itself on Wi-Fi: about ${mb(need)} MB. Press the button to use mobile data.`);
   }
   function update(data) {
     if (data.type === 'download-progress') {
@@ -57,10 +55,18 @@
   }
   function finish() {
     downloading = false; button.disabled = false; progress.hidden = true;
-    button.firstChild.textContent = 'Check offline download ';
-    show('Ready for offline. When the site changes, this device downloads only the changed files.');
-    if (panel) panel.hidden = true;
+    button.firstChild.textContent = 'Saved. Check for updates ';
+    show('Ready for offline. New versions download by themselves.');
   }
+  function begin() {
+    downloading = true; button.disabled = true; progress.hidden = false; progress.value = 0;
+    show('Preparing the offline copy…');
+    registration.active.postMessage({type: 'download'});
+    navigator.storage?.persist?.().catch(() => {});
+  }
+  // A new version took over: show it, unless you are typing something.
+  const had = !!navigator.serviceWorker?.controller;
+  navigator.serviceWorker?.addEventListener('controllerchange', () => { if (had && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) location.reload(); });
   async function init() {
     if (!('serviceWorker' in navigator)) { button.disabled = true; show('Offline saving is unavailable in this browser. You can still play while online.'); return; }
     try {
@@ -69,7 +75,7 @@
       navigator.serviceWorker.addEventListener('message', event => update(event.data));
       const result = await rpc(registration.active, 'status');
       if (result.ready) finish();
-      else offer(result);
+      else { offer(result); if (!result.waits && navigator.onLine !== false) begin(); }
     } catch { show('Offline saving couldn’t start. Reload this page on Wi-Fi and try again; you can still play while online.'); }
   }
   button.addEventListener('click', async () => {
@@ -78,15 +84,13 @@
       if (!registration?.active) throw new Error('Reload this page to start the offline service.');
       const result = await rpc(registration.active, 'status');
       if (result.ready) { finish(); return; }
-      downloading = true; button.disabled = true; progress.hidden = false; progress.value = 0;
-      show('Preparing the offline download…');
-      registration.active.postMessage({type: 'download'});
-      navigator.storage?.persist?.().catch(() => {});
+      begin();
     } catch (error) { show(error.message); downloading = false; button.disabled = false; }
   });
   document.addEventListener('visibilitychange', async () => {
     if (!document.hidden && registration?.active) {
-      try { const result = await rpc(registration.active, 'status'); if (result.ready) finish(); else if (downloading && !result.downloading) { downloading = false; button.disabled = false; show('Download paused. Press the button to resume.'); } } catch {}
+      registration.update().catch(() => {}); // is there a newer version?
+      try { const result = await rpc(registration.active, 'status'); if (result.ready) finish(); else if (!result.downloading && navigator.onLine !== false && (downloading || !result.waits)) begin(); } catch {}
     }
   });
   init();

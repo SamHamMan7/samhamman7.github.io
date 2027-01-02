@@ -47,43 +47,7 @@
 
   const msg = $('team-msg'), say = t => { msg.textContent = t; };
   const FORMAT = 'gen9championsvgc2026regmd';
-  const pic = name => { const i = el('img', 'team-pic'), id = s => s.toLowerCase().replace(/[^a-z0-9]/g, ''), file = s => { const cut = /^(kommo|jangmo|hakamo|ho|porygon|wo|chien|ting|chi)-(o|oh|z|chien|pao|lu|yu)$/i.test(s) ? -1 : s.indexOf('-'); return `/sprites/gen5/${cut < 0 ? id(s) : id(s.slice(0, cut)) + '-' + id(s.slice(cut))}.png`; }; i.alt = name; i.title = name; i.loading = 'lazy'; i.width = i.height = 36; i.src = file(name); i.addEventListener('error', () => { i.src = file(name.split('-')[0]); }, { once: true }); return i; };
 
-  // Published teams: search, filters and one-tap play or save.
-  if ($('team-samples') && window.SampleFilter) {
-    const F = window.SampleFilter, all = F.index((window.BATTLE_SAMPLE_TEAMS || []).filter(t => t.format === FORMAT)), PAGE = 6;
-    const box = $('team-sample-search'), style = $('team-sample-style'), top = $('team-sample-top'), reg = $('team-sample-reg'), order = $('team-sample-order'), chips = $('team-sample-chips'), out = $('team-sample-list'), more = $('team-sample-more');
-    const picked = new Set(); let shown = PAGE;
-    for (const s of F.styles) style.add(new Option(s, s));
-    function add(t) {
-      const teams = read(), sample = t.team; if (teams.some(x => x.format === sample.format && x.packed === sample.packed)) return say('That team is already in your list.');
-      const base = sample.name.replace(/[|\]\r\n\/]/g, ' '), name = teams.some(x => x.name === base) ? `${base} (sample)` : base;
-      teams.push({ line: `${sample.format}]${name}|${sample.packed}` }); if (!write(teams)) return say('This browser wouldn’t save it.');
-      draw(); results(); say(`Added “${name}” to your teams.`);
-    }
-    function row(t) {
-      const c = t.team.credit, li = el('li', 'team team-sample'), main = el('div', 'team-main'), pics = el('span', 'team-pics'), acts = el('div', 'team-acts');
-      pics.append(...t.mons.map(pic));
-      const who = c ? (c.player && c.player !== c.owner ? `${c.owner} (${c.player})` : c.owner) : 'Discharge’s practice team', about = el('span', 'small muted', [c && [c.event, c.rank].filter(Boolean).join(' '), c?.date, t.reg && 'Reg ' + t.reg].filter(Boolean).join(' · '));
-      for (const [text, url] of [['Pokepaste', t.team.source], ['Post', c?.link]]) if (url) { const a = el('a', '', text); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.setAttribute('aria-label', `${text} for ${who}’s team`); if (about.childNodes.length) about.append(' · '); about.append(a); }
-      main.append(el('strong', '', who), pics, about);
-      const play = el('a', 'button', 'Play'), edit = el('a', 'button', 'Edit'), save = el('button', 'button', 'Save'), have = read().some(x => x.packed === t.team.packed);
-      play.href = './battle.html?team=' + encodeURIComponent(t.team.id); edit.href = './team.html?sample=' + encodeURIComponent(t.team.id); save.type = 'button'; save.disabled = have; if (have) save.textContent = 'Saved';
-      for (const [b, w] of [[play, 'Play'], [edit, 'Edit'], [save, have ? 'Saved:' : 'Save']]) b.setAttribute('aria-label', `${w} ${who}’s team`);
-      save.addEventListener('click', () => add(t)); acts.append(play, edit, save); li.append(main, acts); return li;
-    }
-    function results() {
-      const found = F.sort(F.search(all, { text: box.value, mons: [...picked], style: style.value, top: +top.value, reg: reg.value }), order.value);
-      const rest = F.usage(found).filter(([m]) => !picked.has(m)).slice(0, 12); // only Pokemon that still narrow the list
-      chips.replaceChildren();
-      for (const [m, n] of [...[...picked].map(m => [m, 0]), ...rest]) { const b = el('button', 'team-chip'); b.type = 'button'; b.setAttribute('aria-pressed', String(picked.has(m))); b.append(pic(m), el('span', '', m + (n ? ` ${n}` : ''))); b.addEventListener('click', () => { picked.has(m) ? picked.delete(m) : picked.add(m); shown = PAGE; results(); [...chips.children].find(x => x.textContent.startsWith(m))?.focus(); }); chips.append(b); }
-      $('team-sample-count').textContent = found.length ? `${found.length} of ${all.length} teams` : 'No published team matches. Remove a filter.';
-      out.replaceChildren(...found.slice(0, shown).map(row)); more.hidden = found.length <= shown;
-    }
-    for (const x of [box, style, top, reg, order]) x.addEventListener('input', () => { shown = PAGE; results(); });
-    more.addEventListener('click', () => { const at = shown; shown += 12; results(); out.children[at]?.querySelector('a')?.focus(); });
-    results();
-  }
   function draw() {
     const teams = read();
     $('team-count').textContent = teams.length ? `${teams.length} saved` : '';

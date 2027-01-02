@@ -2,7 +2,9 @@ import {createBattleAssets} from './transport/battle-assets.js';
 // Offline transport and entry points for the pinned official Showdown client.
 import {parseLocalCommand} from './transport/commands.js';
 import {newGameSalt, policySeed} from './core/policy-seed.js';
-import {current, entry, level, pair, play as playRated} from './core/ps-rating.js';
+import {BOT, TOP, current, entry, level, play as playRated} from './core/ps-rating.js';
+import {COMPETITIVE_TEAMS} from './data/competitive-teams.js';
+import {RULES, TurnClock, sinceTick} from './core/ps-timer.js';
 const {App, MainMenuRoom, TeambuilderRoom, Storage, Dex, BattleLog, Popup} = window;
 const state = {ready:false, busy:false, error:'', turn:0, ended:false, request:null};
 let engine, policies={}, roomid, packedTeam='', generation=0, mode='play';
@@ -17,12 +19,18 @@ const CHAMPIONS_FORMAT='gen9championsvgc2026regmd', OTS=CHAMPIONS_FORMAT+'ots', 
 const isChampions=format=>format===OTS||format===CTS||format===CHAMPIONS_FORMAT, MODE_KEY='offline-showdown-sheets';
 const lastSheets=()=>{try{return localStorage.getItem(MODE_KEY)===CTS?CTS:OTS;}catch{return OTS;}};
 let championsValidator=null;
-// Rated play works like the Showdown ladder (core/ps-rating.js): Elo from 1000, GXE and Glicko-1. The bot is paired
-// near your rating and plays at that level.
+// Rated play works like the Showdown ladder (core/ps-rating.js): Elo from 1000, GXE and Glicko-1. The bot
+// always plays at full strength and has a fixed rating in each format (BOT).
 const RATING_KEY='offline-showdown-rating', OPPONENTS={
   [OTS]:['Discharge'],[CTS]:['Discharge'],gen9ou:['Discharge OU'],gen9randombattle:['Discharge RB']
 };
 let rated=null;
+// Where you start, by your own estimate (Jan 2027), with a clean record. Set once on each device.
+try{if(!localStorage.getItem('offline-showdown-start-2027')){
+  const at=(elo,r)=>({elo,r,rd:60,peak:elo});
+  localStorage.setItem(RATING_KEY,JSON.stringify({[CHAMPIONS_FORMAT]:at(1550,1680),[CTS]:at(1550,1680),gen9ou:at(1400,1600),gen9randombattle:at(1900,1760)}));
+  localStorage.setItem('offline-showdown-start-2027','1');
+}}catch{}
 // Counts Champions games on this device so the bot can go through its whole team pool,
 // in a shuffled order, before bringing any team back.
 function nextRotation(){
@@ -35,20 +43,10 @@ const ratingKey=format=>format===OTS?CHAMPIONS_FORMAT:format;
 const ratingFor=format=>entry(ratingStore()[ratingKey(format)]);
 function ratedResult(score){
   if(!rated)return null; const {format,foe}=rated; rated=null;
-  const store=ratingStore(), old=ratingFor(format), now=playRated(store[ratingKey(format)],foe,score);
+  const store=ratingStore(), old=ratingFor(format), now=playRated(store[ratingKey(format)],foe,score,undefined,botRating(format).r);
   store[ratingKey(format)]=now; if(game)game.rating={from:Math.round(old.elo),to:Math.round(now.elo)}; try{localStorage.setItem(RATING_KEY,JSON.stringify(store));}catch{}
   return {from:Math.round(old.elo),to:Math.round(now.elo),foe,score};
 }
-function spark(history){
-  if(history.length<2)return ''; const lo=Math.min(...history),hi=Math.max(...history,lo+40),x=i=>(i/(history.length-1)*116+2).toFixed(1),y=v=>(30-(v-lo)/(hi-lo)*26).toFixed(1);
-  return `<svg viewBox="0 0 120 34" preserveAspectRatio="none" role="img" aria-label="Your last ${history.length} ratings"><polyline points="${history.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="#6ea0ff" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
-}
-function ratingCard(format){
-  const r=ratingFor(format),now=current(r),n=r.w+r.l+r.t;
-  return `<div class="offline-card"><div><small>Elo</small><strong>${Math.round(r.elo)}</strong></div><div><small>GXE</small><b>${n?now.gxe.toFixed(1)+'%':'–'}</b></div><div><small>Glicko-1</small><b>${n?Math.round(now.r)+' ± '+Math.round(now.rd):'–'}</b></div><div><small>W–L</small><b>${r.w}–${r.l}${r.t?'–'+r.t:''}</b></div>${spark(r.history)}</div>`;
-}
-
-// Only the bundled 2D sprites are loaded ahead; 3D ones stream in and must never hold up a battle.
 let flatSprite=Dex.getSpriteData.bind(Dex);
 const battleAssets=createBattleAssets({Dex:Object.create(Dex,{getSpriteData:{value:(...args)=>flatSprite(...args)}}),Storage});
 
@@ -59,10 +57,12 @@ function fatal(message) {
   engine?.terminate(); for(const policy of Object.values(policies)) policy.terminate();
   for(const timer of Object.values(timers)) clearTimeout(timer);
   tokens={}; state.aborted=true; state.ready=false; state.busy=false;
-  roomReceive('|request|null'); roomReceive('|allowleave|');
+  clock?.end(); roomReceive('|request|null'); roomReceive('|allowleave|');
   if(roomid) receive(`>${roomid}\n|expire|Local battle stopped`);
   fail(message+' Return Home to start a new battle. Your saved teams are intact.');
 }
+// A worker whose file can't be fetched gives an error without a message.
+const broken=(what,e)=>e.message?`${what}: ${e.message}`:navigator.onLine===false?'This game isn’t saved on your device yet. Open the site once with internet and let it finish saving, then it works offline.':'The battle files didn’t load. Check your connection and try again.';
 function workers(format='') {
   generation++; engine?.terminate(); for(const policy of Object.values(policies)) policy.terminate();
   for(const timer of Object.values(timers)) clearTimeout(timer);
@@ -70,12 +70,12 @@ function workers(format='') {
   const champions=isChampions(format);
   engine=new Worker(new URL(champions?'./champions.worker.js':'./engine.worker.js',location.href),{type:'module'});
   policies={};
-  engine.onerror=e=>fatal(`Battle engine error: ${e.message}`);
+  engine.onerror=e=>fatal(broken('Battle engine error',e));
   // Each watch-mode player has an isolated policy worker. No policy process
   // receives both private player views, including when history models are added.
   if(!champions) for(const side of mode==='watch'?['p1','p2']:['p2']) {
     const policy=policies[side]=new Worker(new URL('./ai.worker.js',location.href),{type:'module'});
-    policy.onerror=e=>fatal(`AI error: ${e.message}`);
+    policy.onerror=e=>fatal(broken('AI error',e));
     policy.onmessage=({data})=>{
       clearTimeout(timers[data.side]);
       if(data.type==='decision') {
@@ -91,6 +91,8 @@ function workers(format='') {
   engine.onmessage=({data})=>{ incoming=incoming.then(async()=>{
     if(workerGeneration!==generation||state.aborted)return;
     if(data.type==='ready') state.ready=true;
+    // The OU bot reads the battle like a player does: only its own side's messages.
+    if(data.type==='heard') return policies[data.side]?.postMessage(data);
     if(data.type==='validation') receive('|popup|'+(data.validation.errors.length ? data.validation.errors.join('\n') : 'Your team is valid for this format.'));
     if(data.type==='error') {
       if(!state.request&&!state.turn) state.ended=true;
@@ -120,7 +122,8 @@ function workers(format='') {
           const menu=window.app.rooms['']; if(menu) offlineMenu(menu);
         }
         {const win=data.lines.map(l=>/^\|win\|(.*)$/.exec(l)).find(Boolean);state.lastResult=win?(win[1].trim()==='You'?'win':'loss'):data.lines.some(l=>/^\|tie(\||$)/.test(l))?'tie':'';}
-        state.busy=false; roomReceive('|allowleave|'); for(const timer of Object.values(timers)) clearTimeout(timer); }
+        for(const policy of Object.values(policies)) policy.terminate(); policies={}; // gives the memory back
+        clock?.end(); state.busy=false; roomReceive('|allowleave|'); for(const timer of Object.values(timers)) clearTimeout(timer); }
     }
     if(data.type==='sent') { held=null; tooLate(); }
     if(data.type==='request') {
@@ -134,8 +137,9 @@ function workers(format='') {
         // BattleStream has no server rqid: our one-use token supplies that boundary.
         // BattleRoom.add requires each request in a separate protocol message.
         if(mode==='play') roomReceive('|request|'+JSON.stringify({...data.view.request,rqid:data.token}));
+        if(mode==='play'&&!data.view.request?.wait) clock?.request({mid:!!data.view.request?.forceSwitch});
       }
-      if(data.side==='p2'||mode==='watch') {
+      if((data.side==='p2'||mode==='watch')&&policies[data.side]) {
         if(data.view.request?.wait) return;
         if(data.side==='p2') botBusy=true;
         const seed=policySeed(gameSalt,data.token,data.side);
@@ -151,16 +155,14 @@ function start(format, options={}) {
   if(format===CHAMPIONS_FORMAT) format=lastSheets();
   // A Champions opponent team picked in the main menu (otherwise Discharge's own rotating pool).
   const foe=isChampions(format)&&options.mode!=='watch'&&foeTeam&&Storage.teams?.includes(foeTeam)?foeTeam:null;
-  if(!state.ready&&!state.aborted) return fail('The local battle engine is still loading.');
   if(roomid&&!state.ended&&!state.aborted) return fail('Finish or forfeit the current local battle first.');
   const tier=OPPONENTS[format];
   if(!tier) return fail('Choose Champions VGC Reg M-D, OU or Random Battle.');
   mode=options.mode||'play';
-  const foeElo=pair(ratingFor(format).elo),strength=level(foeElo);
+  const foeElo=botRating(format).elo,strength=level(TOP); // always at its best, by the owner's choice
   rated=mode==='play'?{format,foe:foeElo}:null;
   battleAssets.reset();
   Object.assign(state,{ready:false,busy:true,error:'',turn:0,ended:false,aborted:false,request:null});
-  if(isChampions(format)&&mode==='watch') { state.busy=false; return fail('Champions VGC supports playing against the AI, not watch mode.'); }
   workers(format);
   // A fresh salt per game: the bots sample near-best options differently in each rematch.
   gameSalt=newGameSalt();
@@ -168,33 +170,52 @@ function start(format, options={}) {
   const engineFormat=isChampions(format)?CHAMPIONS_FORMAT:format;
   roomid=`battle-${engineFormat}-${Date.now()}${++battleCount}`;
   singlesSlips=mode==='play'&&!isChampions(format)?strength.slips:0;
-  const title=mode==='watch'?'AI 1 vs. AI 2':'You vs. '+tier[0];
+  document.body.classList.toggle('offline-watch',mode==='watch');
+  const title=mode==='watch'?isChampions(format)?'Discharge vs. Discharge':'AI 1 vs. AI 2':'You vs. '+tier[0];
   receive(`>${roomid}\n|init|battle\n|title|${title}`);
   roomReceive('|cantleave|');
   window.app.focusRoom(roomid);
-  const teamPaste=mode==='watch'?'':Storage.exportTeam(Storage.unpackTeam(packedTeam));
+  const ready=mode==='play'&&!packedTeam&&format==='gen9ou';
+  const teamPaste=format==='gen9ou'&&(mode==='watch'||ready)?COMPETITIVE_TEAMS[Math.floor(Math.random()*COMPETITIVE_TEAMS.length)].paste:mode==='watch'?'':Storage.exportTeam(Storage.unpackTeam(packedTeam));
   const message={type:'start',options:{
-    format:engineFormat,teamPaste,autoTeamP1:mode==='watch',playerNames:mode==='watch'?{p1:'AI 1',p2:'AI 2'}:{p1:'You',p2:tier[0]},
+    format:engineFormat,teamPaste,autoTeamP1:mode==='watch'||ready,...(isChampions(format)&&mode==='watch'?{watch:true}:{}),playerNames:mode==='watch'?{p1:'AI 1',p2:'AI 2'}:{p1:'You',p2:tier[0]},
     ...(isChampions(format)?{skill:strength.slips?{...strength,rating:foeElo}:null,look:strength.look,informationMode:format===CTS?'bo1':'bo3',...(foe?{opponentTeamPaste:Storage.exportTeam(Storage.unpackTeam(foe.team))}:{rotation:nextRotation()})}:{}),
     seed:Array.from(crypto.getRandomValues(new Uint16Array(4))),
   }};
-  game={format,lines:[]};
+  game={format,lines:[]}; clock=mode==='play'?newClock(format):null;
   engine.postMessage(message);
   if(foe) roomReceive(`|raw|<div class="broadcast-blue">${BattleLog.escapeHTML(tier[0])} is playing <strong>${BattleLog.escapeHTML(foe.name)}</strong>.</div>`);
+  if(ready) roomReceive('|raw|<div class="broadcast-blue">You have no OU team yet, so you are playing with a <strong>ready-made one</strong>. Make your own in the Teambuilder.</div>');
   if(rated) roomReceive(`|raw|<div class="broadcast-blue"><strong>Rated battle.</strong> You are ${Math.round(ratingFor(format).elo)}. ${BattleLog.escapeHTML(tier[0])} is playing at about ${foeElo}${strength.look<.99?'':', its full strength'}.</div>`);
 }
 // Champions: the worker holds the choice itself. Singles: it is held here.
 // Both have chosen: Back would do nothing now, so it goes.
 function tooLate(){window.app.rooms[roomid]?.$controls?.find('button[name=undoChoice]').remove();}
 function sendHeld(){if(!held||held.worker)return;const h=held;held=null;tooLate();engine.postMessage({type:'choose',side:'p1',token:h.token,choice:h.choice});}
+// ---- the optional timer: off unless you turn it on (main menu, or the Timer button in a battle) ----
+let clock=null, lastTick=0;
+const botRating=format=>isChampions(format)?BOT.vgc:BOT[format]||BOT.vgc;
+function newClock(format){return new TurnClock(RULES[isChampions(format)?'vgc':'singles'],{
+  say:text=>roomReceive('|inactive|'+text),
+  timeout(how){
+    if(how==='auto'&&tokens.p1!==undefined&&isChampions(game?.format)) {
+      const token=tokens.p1; delete tokens.p1; state.busy=true; held={token,choice:'default',worker:true};
+      roomReceive('|-message|Time’s up, so your moves were picked for you.'); engine.postMessage({type:'choose',side:'p1',token,choice:'default'});
+    } else { roomReceive('|-message|You ran out of time.'); engine.postMessage({type:'forfeit'}); }
+  }});}
+// It waits while the page is in the background: a phone call shouldn't cost you the game.
+setInterval(()=>{const r=sinceTick(performance.now(),lastTick,document.hidden);lastTick=r.last;if(r.seconds&&!state.aborted)clock?.tick(r.seconds);},250);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&clock?.on&&clock.ticking)clock.tell();});
+function setClock(on){if(!clock||state.ended||mode!=='play')return;clock.set(on);if(!on){roomReceive('|inactiveoff|The timer is off.');const room=window.app.rooms[roomid];if(room?.battle){room.battle.kickingInactive=false;room.updateTimer?.();}}else if(!clock.ticking)roomReceive('|inactive|The timer is on.');}
 function takeBack(){
   if(!held)return; // the bot was faster: the turn is already playing
   const h=held; held=null; if(h.worker)engine.postMessage({type:'undo',token:h.token});
-  tokens.p1=h.token; state.busy=false;
+  tokens.p1=h.token; state.busy=false; clock?.back();
 }
 function localSend(message) {
   for(const part of message.split('\n')) {
     if(/(^|\|)\/undo$/.test(part)) { if(part.startsWith(roomid+'|'))takeBack(); continue; }
+    {const t=/(?:^|\|)\/timer (on|off)$/.exec(part);if(t){if(part.startsWith(roomid+'|'))setClock(t[1]==='on');continue;}}
     const cmd=parseLocalCommand(part);
     if(cmd.type==='team') packedTeam=cmd.team;
     else if(cmd.type==='start') start(cmd.format);
@@ -206,7 +227,7 @@ function localSend(message) {
     else if(cmd.type==='choice'&&cmd.room===roomid&&mode==='play') {
       if(cmd.rqid!==null&&cmd.rqid!==tokens.p1) continue;
       if(tokens.p1===undefined) continue;
-      const token=tokens.p1; delete tokens.p1; state.busy=true;
+      const token=tokens.p1; delete tokens.p1; state.busy=true; clock?.sent();
       const worker=isChampions(game?.format);
       held={token,choice:cmd.choice,worker};
       if(worker) engine.postMessage({type:'choose',side:'p1',token,choice:cmd.choice}); else if(!botBusy) sendHeld();
@@ -217,10 +238,12 @@ function localSend(message) {
 }
 // One short list of formats: show it opened out.
 try{const o=Storage.prefs('openformats')||{};if(!o['Offline Practice'])Storage.prefs('openformats',{...o,'Offline Practice':true});}catch{}
+const lastTeams={}, teamKind=format=>isChampions(format)?CHAMPIONS_FORMAT:format;
+function remember(menu){const i=menu.$('button[name=team]').val(),format=menu.$('button[name=format]').val();if(i!==''&&i!==undefined&&Storage.teams?.[i])lastTeams[teamKind(format)]=Storage.teams[i];}
 if(window.FormatPopup){const popup=window.FormatPopup.prototype,select=popup.selectFormat;popup.updateOpen=()=>{};
   // Open and closed sheets use the same teams, so switching between them keeps the one you picked.
-  popup.selectFormat=function(format){const menu=window.app.rooms[''],keep=!this.onselect&&isChampions(format)&&isChampions(menu.curFormat)?menu.$('button[name=team]').val():'';const out=select.apply(this,arguments);
-    if(keep){menu.curTeamIndex=+keep;menu.curTeamFormat=CHAMPIONS_FORMAT;menu.$('button[name=team]').replaceWith(menu.renderTeams(format));}return out;};}
+  popup.selectFormat=function(format){const menu=window.app.rooms[''];if(!this.onselect)remember(menu);const at=this.onselect?-1:Storage.teams?.indexOf(lastTeams[teamKind(format)])??-1,keep=at>=0?String(at):'';const out=select.apply(this,arguments);
+    if(keep){menu.curTeamIndex=+keep;menu.curTeamFormat=teamKind(format);menu.$('button[name=team]').replaceWith(menu.renderTeams(format));}return out;};}
 Dex.resourcePrefix='/'; Dex.fxPrefix='/fx/';
 // The pinned client builds move buttons from a stale request after its active
 // Pokemon faints (double KOs, instant playback). Render those buttons without
@@ -232,6 +255,8 @@ const nativePrefs=Dex.prefs.bind(Dex);
 Dex.prefs=(key)=>['bwgfx','nogif'].includes(key)?true:key==='noanim'?false:nativePrefs(key);
 Storage.prefs('mute',true);
 if(window.BattleSound){window.BattleSound.setMute(true);window.BattleSound.getSound=()=>undefined;}
+// Dark when the phone is, unless a theme was picked here.
+if(!Storage.prefs('theme'))Storage.prefs('theme','system');
 
 const getSpriteData=Dex.getSpriteData.bind(Dex);
 flatSprite=function(...args) {
@@ -242,7 +267,8 @@ flatSprite=function(...args) {
   data.cryurl='';
   return data;
 };
-Dex.getSpriteData=window.Sprites3D?window.Sprites3D.wrap(Dex,getSpriteData,flatSprite):flatSprite;
+Dex.getSpriteData=flatSprite;
+addEventListener('error',e=>{const img=e.target;if(!(img instanceof HTMLImageElement))return;const plain=img.src.replace(/(\/sprites\/gen5(?:-back)?(?:-shiny)?\/[a-z0-9]+)-mega[a-z]?\.png$/,'$1.png');if(plain!==img.src)img.src=plain;},true);
 const getTypeIcon=Dex.getTypeIcon.bind(Dex);
 Dex.getTypeIcon=(...args)=>getTypeIcon(...args).replace(/%3f%3f%3f\.png/ig,'unknown.png');
 Storage.loadRemoteTeams=after=>after?.();
@@ -271,7 +297,7 @@ function addSamples(){
   const saved=new Set(Storage.teams.filter(t=>!isSample(t)).map(t=>t.format+'|'+t.team)), present=new Set(Storage.teams.filter(isSample).map(t=>sampleOriginals.get(t).id));
   for(const s of samples){
     if(present.has(s.id)||saved.has(s.format+'|'+s.packed))continue;
-    const team={name:s.name,format:s.format,team:s.packed,capacity:6,folder:s.credit?`Tournament results ${s.reg||''}`.trim():'Sample teams',iconCache:''};
+    const team={name:s.name,format:s.format,team:s.packed,capacity:6,folder:'Ready-made teams',iconCache:''};
     sampleOriginals.set(team,{id:s.id,name:team.name,team:team.team,format:team.format,folder:team.folder});
     Storage.teams.push(team);
   }
@@ -305,30 +331,31 @@ function foeMenu(menu){
   const esc=BattleLog.escapeHTML, groups=new Map();
   if(foeTeam&&!Storage.teams.includes(foeTeam))foeTeam=null;
   Storage.teams.forEach((team,i)=>{if(team.format!==CHAMPIONS_FORMAT)return;const g=isSample(team)?team.folder:'Your teams';if(!groups.has(g))groups.set(g,[]);groups.get(g).push(`<option value="${i}"${team===foeTeam?' selected':''}>${esc(team.name)}</option>`);});
-  const options=`<option value=""${foeTeam?'':' selected'}>Discharge's own teams (rotating)</option>`+[...groups].map(([g,o])=>`<optgroup label="${esc(g)}">${o.join('')}</optgroup>`).join('');
-  menu.$('button[name=search]').closest('p').before(`<p class="offline-foe"><label class="label" for="offline-foe-team">Opponent team:</label><select id="offline-foe-team" name="offlineFoeTeam" class="button" style="max-width:100%;width:100%">${options}</select></p>`);
+  const options=`<option value=""${foeTeam?'':' selected'}>Any of Discharge’s teams</option>`+[...groups].map(([g,o])=>`<optgroup label="${esc(g)}">${o.join('')}</optgroup>`).join('');
+  menu.$('button[name=search]').closest('p').before(`<p class="offline-foe"><label class="label">Opponent team:<select name="offlineFoeTeam" class="button">${options}</select></label></p>`);
 }
-MainMenuRoom.prototype.events={...MainMenuRoom.prototype.events,'change select[name=offlineFoeTeam]':'selectOfflineFoe','change input[name=offline3d]':'setOffline3d'};
-MainMenuRoom.prototype.setOffline3d=function(e){window.Sprites3D?.set(e.currentTarget.checked);};
+MainMenuRoom.prototype.events={...MainMenuRoom.prototype.events,'change select[name=offlineFoeTeam]':'selectOfflineFoe'};
+MainMenuRoom.prototype.offlineHome=function(){location.href='/#play';};
+MainMenuRoom.prototype.offlineLadder=function(){window.app.addPopup(LadderPopup);};
 MainMenuRoom.prototype.selectOfflineFoe=function(e){const i=e.currentTarget.value;foeTeam=i===''?null:Storage.teams[+i]||null;};
 const renderTeams=MainMenuRoom.prototype.renderTeams;
 // The format menu re-renders only the team button: refresh the opponent menu and rating line too.
 MainMenuRoom.prototype.renderTeams=function(){const out=renderTeams.apply(this,arguments);const menu=this;if(menu===window.app?.rooms?.['']&&menu.$)queueMicrotask(()=>offlineMenu(menu));return out;};
+// The main menu is Showdown's own. What needs its server is taken out, and the bot's settings use the same labels and buttons.
 function offlineMenu(menu) {
-  menu.$('button[name=search]').html('<strong>Offline Battle</strong><br /><small>Play against local AI</small>');
+  const format=menu.$('button[name=format]').val()||'', search=menu.$('button[name=search]');
+  search.html('<strong>Battle!</strong><br /><small>Play against the bot</small>');
+  const r=ratingFor(format), n=r.w+r.l+r.t;
+  menu.$('.offline-rating').remove(); search.closest('p').after(`<p class="offline-rating"><label class="label">Your rating: ${Math.round(r.elo)}<br />Win rate: ${n?`${Math.round((r.w+r.t/2)/n*100)}% (${r.w}W ${r.l}L)`:'no games yet'}</label></p>`);
   menu.$('input[name=private]').closest('p').remove();
-  menu.$('button[value=ladder],button[value="/smogtours"],button[value=battles],button[name=finduser],button[value="/friends"]').closest('p').remove();
+  menu.$('button[value=ladder]').attr({name:'offlineLadder',value:''}); menu.$('button[value=battles]').attr({name:'offlineWatch',value:''});
+  menu.$('button[value="/smogtours"],button[name=finduser],button[value="/friends"],button[value=resources],button[value="/resources"]').closest('p').remove();
   menu.$('.rightmenu,.activitymenu,.mainmenufooter small').empty();
-  menu.$('button[value=resources],button[value="/resources"]').closest('p,.menugroup').remove();
   menu.$('.menugroup').filter((_,g)=>!g.querySelector('button,select,a,input')).remove();
   // The AI's competitive opponent pool is intentionally private to the engine.
   // Do not expose those teams in Storage, Teambuilder, or a main-menu selector.
   menu.$('select[name=offlineOpponent]').closest('p').remove();
-  if(!menu.$('button[name=offlineWatch]').length) menu.$('button[name=search]').closest('p').after('<p><button class="button" name="offlineWatch">Watch AI Battle</button></p>');
-  menu.$('.offline-rating').remove();
-  menu.$('button[name=search]').closest('p').before(`<div class="offline-rating">${ratingCard(menu.$('button[name=format]').val()||'')}</div>`);
-  menu.$('.offline-3d').remove();
-  if(window.Sprites3D) menu.$('button[name=offlineWatch]').closest('p').after(`<p class="offline-3d"><label><input type="checkbox" name="offline3d"${window.Sprites3D.wanted()?' checked':''}> 3D animated sprites <small>(needs internet)</small></label></p>`);
+  if(!menu.$('.offline-home').length) menu.$('button[name=offlineWatch],button[name=offlineLadder]').last().closest('.menugroup').append('<p class="offline-home"><button class="button mainmenu6" name="offlineHome">My site</button></p>');
   foeMenu(menu);
 }
 const menuInitialize=MainMenuRoom.prototype.initialize;
@@ -342,7 +369,8 @@ const updateFormats=MainMenuRoom.prototype.updateFormats;
 MainMenuRoom.prototype.updateFormats=function() { if(window.BattleFormats?.[lastSheets()])this.curFormat||=lastSheets(); applyLinkedTeam(this); updateFormats.apply(this,arguments); offlineMenu(this); };
 function selectedBattle(menu,watch=false) {
   const format=menu.$('button[name=format]').val(), index=menu.$('button[name=team]').val();
-  if(!watch&&!window.BattleFormats[format]?.team&&(index===''||!Storage.teams[index])) return fail('Please select a team in the Showdown team selector.');
+  if(!watch&&format!=='gen9ou'&&!window.BattleFormats[format]?.team&&(index===''||!Storage.teams[index])) return fail('Please select a team first.');
+  remember(menu);
   packedTeam=watch?'':(Storage.teams[index]?.team||'');
 
   start(format,{mode:watch?'watch':'play'});
@@ -351,14 +379,11 @@ function selectedBattle(menu,watch=false) {
 const BattleRoom=window.BattleRoom, noRooms=id=>id==='rooms'||id==='lobby'||id==='resources';
 for(const name of ['addRoom','joinRoom']){const native=App.prototype[name];App.prototype[name]=function(id,...rest){return noRooms(id)?undefined:native.call(this,id,...rest);};}
 {const style=document.createElement('style');style.textContent=`
-#header .userbar .username,#header .userbar button[name=openSounds],#header .tabbar a[href$="/rooms"],#header a.button[href="/rooms"],
-.battle-log-add,.battle-userlist,.userlist,.userlist-minimized,.timerbutton,button[name=saveReplay],.replayDownloadButton,button[name=setTimer],
+#header .userbar .username,#header .userbar button[name=openSounds],#personal-home,.ps-popup button[name=register],.ps-popup button[name=changepassword],.ps-popup button[name=logout],button[name=replacePlayer],#header .tabbar a[href$="/rooms"],#header a.button[href="/rooms"],
+.battle-log-add,.battle-userlist,.userlist,.userlist-minimized,button[name=saveReplay],body.offline-watch .timerbutton,
 .mainmenufooter small{display:none!important}
 .battle-log{bottom:0!important}.battle-log.hasuserlist{top:32px}
-.offline-rating{margin:8px 0}.offline-card{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:8px 12px;align-items:end;padding:10px 12px;border-radius:8px;background:rgba(12,18,36,.72);color:#fff;text-shadow:none;font-size:13px;line-height:1.2}
-.offline-card small{display:block;font-size:10px;opacity:.75}.offline-card strong{font-size:24px;line-height:1}.offline-card b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}.offline-card svg{grid-column:1/-1;width:100%;height:34px}
-.offline-3d label{color:#fff;text-shadow:0 1px 2px #000;font-size:13px;cursor:pointer}.offline-3d input{vertical-align:-2px}
-.offline-end{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px;padding:10px 12px;border-radius:8px;background:rgba(80,130,255,.16);font-size:14px}.offline-end .button{margin-left:auto;padding:8px 14px;font-size:14px}
+.menugroup .offline-foe select.button{display:block;width:100%;max-width:100%;margin:0;box-sizing:border-box;font-size:10pt}
 .offline-sets{margin:10px 8px 14px;font-size:12px;clear:both}.offline-sets>summary{cursor:pointer;padding:8px 2px;font-weight:bold;font-size:13px}
 .offline-sets .os{display:grid;grid-template-columns:44px minmax(0,1fr);gap:2px 8px;padding:8px 0;border-top:1px solid rgba(128,128,128,.35);line-height:1.5}
 .offline-sets .os.out{opacity:.72}.offline-sets b.known{text-decoration:underline;text-underline-offset:2px}.offline-sets small{opacity:.75}.offline-sets ul{list-style:none;margin:2px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:0 10px}`;document.head.append(style);}
@@ -366,25 +391,21 @@ const updateControls=BattleRoom.prototype.updateControls;
 BattleRoom.prototype.updateControls=function(){
   const out=updateControls.apply(this,arguments);
   if(this.id!==roomid||!this.$controls)return out;
-  waitingControls(this); showPredictions(this); endCard(this);
-  this.$controls.find('button[name=closeAndRematch]').html('<strong>Play again</strong><br /><small>(new game, same team)</small>');
-  this.$('button[name=showChat]').html('<i class="fa fa-caret-left"></i> Log');
+  waitingControls(this); showPredictions(this); if(this.battle.ended&&game?.review&&mode==='play'&&!this.$controls.find('.offline-review').length)this.$controls.find('button[name=closeAndRematch]').after(` <a class="button offline-review" href="./review.html?game=${encodeURIComponent(game.review)}"><strong>Review</strong><br /><small>(analysis of this game)</small></a>`);
   return out;
 };
 const updateForPlayer=BattleRoom.prototype.updateControlsForPlayer;
 BattleRoom.prototype.updateControlsForPlayer=function(){const out=updateForPlayer.apply(this,arguments);if(this.id===roomid&&this.$controls){waitingControls(this);showPredictions(this);}return out;};
-// The end of a game: what it did to your rating and the way to the review, without opening the log.
-function endCard(room){
-  room.$controls.find('.offline-end').remove(); if(!room.battle.ended||!game||mode!=='play')return; const r=game.rating;
-  const html=(r?`<span>Your rating: ${r.from} &rarr; <strong>${r.to}</strong> (${r.to>=r.from?'+':''}${r.to-r.from})</span>`:'')+(game.review?`<a class="button" href="./review.html?game=${encodeURIComponent(game.review)}">Review this game</a>`:'');
-  if(html)room.$controls.prepend(`<div class="offline-end">${html}</div>`);
-}
-// The way back to the site would sit on top of the battle's text.
-{const focus=App.prototype.focusRoom;App.prototype.focusRoom=function(id){const out=focus.apply(this,arguments),home=document.getElementById('personal-home');if(home)home.style.display=/^battle-/.test(this.curRoom?.id||'')?'none':'';return out;};}
-// While the bot thinks: a plain Back button, so you can still pick something else.
+// The Ladder button: your ratings in every format, and your last games.
+const LadderPopup=window.Popup.extend({type:'semimodal',initialize(){
+  const e=BattleLog.escapeHTML,rows=[[OTS,'VGC Reg M-D (OTS)'],[CTS,'VGC Reg M-D (CTS)'],['gen9ou','OU'],['gen9randombattle','Random Battle']].map(([f,n])=>{const r=ratingFor(f),c=current(r),k=r.w+r.l+r.t;return `<tr><td>${n}</td><td><strong>${Math.round(r.elo)}</strong></td><td>${botRating(f).elo}</td><td>${Math.round(r.peak)}</td><td>${k?c.gxe.toFixed(1)+'%':'–'}</td><td>${k?Math.round((r.w+r.t/2)/k*100)+'%':'–'} (${r.w}–${r.l})</td></tr>`;}).join('');
+  let games=[];try{games=JSON.parse(localStorage.getItem(GAMES_KEY)||'[]');}catch{}
+  const list=(Array.isArray(games)?games:[]).filter(g=>g?.id).map(g=>`<li><a href="./review.html?game=${encodeURIComponent(g.id)}">${g.result==='win'?'Won':g.result==='loss'?'Lost':'Tied'}</a> <small>${e(new Date(g.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</small></li>`).join('');
+  this.$el.html(`<h3>Ladder</h3><div style="overflow-x:auto"><div class="ladder"><table><tr><th>Format</th><th>Elo</th><th>Bot</th><th>Peak</th><th>GXE</th><th>Win rate</th></tr>${rows}</table></div></div><p><small>You against the bot, rated with Showdown’s formulas. The bot’s ratings are estimates. Random Battle runs higher, as it does on the real ladder.</small></p>${list?`<h3>Your last VGC games</h3><ul>${list}</ul>`:''}<p class="buttonbar"><button name="close" class="button"><strong>Close</strong></button></p>`);
+}});
 function waitingControls(room){
-  if(!held){room.$controls.find('button[name=undoChoice]').remove();return;}
-  room.$controls.find('button[name=undoChoice]').html('<i class="fa fa-chevron-left"></i> Back').css({fontSize:'14px',padding:'8px 16px',marginLeft:'6px'}).closest('p').find('small em').text(`${OPPONENTS[game?.format]?.[0]||'The bot'} is thinking…`);
+  // Showdown's own "Waiting for opponent... Cancel", taken away once both sides have chosen and it can do nothing.
+  if(!held)room.$controls.find('button[name=undoChoice]').remove();
 }
 
 // ---- closed team sheets: likely sets for what you are facing, from public tournament teams ----
@@ -447,7 +468,13 @@ Storage.whenTeamsLoaded(()=>{
 });
 window.app=new App(); workers();
 
-if('serviceWorker' in navigator&&!location.hostname.endsWith('androidplatform.net')) navigator.serviceWorker.register('/sw.js').catch(e=>{state.cacheError=e.message;});
+if('serviceWorker' in navigator&&!location.hostname.endsWith('androidplatform.net')) {
+  navigator.serviceWorker.register('/sw.js').catch(e=>{state.cacheError=e.message;});
+  // A new version of the site took over: load it, but never in the middle of a battle.
+  let stale=false; const had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{stale=had;});
+  setInterval(()=>{if(stale&&!state.busy&&(!roomid||state.ended||state.aborted)&&window.app.curRoom?.id===''&&!window.app.popups?.length)location.reload();},1500);
+}
 Object.defineProperty(window,'offlinePractice',{value:{
   snapshot:()=>JSON.parse(JSON.stringify({...state,roomid,mode,client:'smogon/pokemon-showdown-client'})),
   warmAssets:()=>battleAssets.snapshot(),

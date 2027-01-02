@@ -9,7 +9,7 @@ self.fetch = async (...args) => {
   return new Response(r.body.pipeThrough(new TransformStream({transform(chunk, c) { loaded += chunk.length; postMessage({loading: loaded}); c.enqueue(chunk); }})), {status: r.status, headers: r.headers});
 };
 
-const arena = loadModels().then(models => createArena(models));
+const arena = loadModels(undefined,{small:true}).then(models => createArena(models));
 arena.then(() => { arena.done = true; postMessage({ready: true}); }, error => postMessage({failed: error.message}));
 let lastBoard = 0;
 onmessage = async ({data: {id, kind, teams, jobs, tag, foes}}) => {

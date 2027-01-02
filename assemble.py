@@ -159,15 +159,6 @@ def finalize():
             anchor = '<script type="module" src="/main.js"></script>'
             assert html.count(anchor) == 1, 'battle.html main.js script not found'
             html = html.replace(anchor, '<script src="/sample-teams.js"></script>' + anchor, 1)
-        # 3D sprites (web/sprites3d.js) are pictures from Showdown's server: allow pictures from there and nothing else.
-        if '/sprites3d.js' not in html:
-            anchor = '<script src="/sample-teams.js"></script>'
-            assert html.count(anchor) == 1, 'battle.html sample-teams.js script not found'
-            html = html.replace(anchor, '<script src="/sprites3d.js"></script>' + anchor, 1)
-        if 'img-src' not in html:
-            anchor = "default-src 'self' data: blob:;"
-            assert html.count(anchor) == 1, 'battle.html content policy not found'
-            html = html.replace(anchor, anchor + " img-src 'self' data: blob: https://play.pokemonshowdown.com;", 1)
         battle_page.write_text(html, encoding='utf-8')
     metadata_path = SNAPSHOT / 'BROWSER-BOT-UPDATE.json'
     metadata = json.loads(metadata_path.read_text(encoding='utf-8')) if metadata_path.exists() else None
@@ -189,7 +180,7 @@ def finalize():
         # libraries are already in the offline packs and reproducible separately.
         for p in [ROOT / 'assemble.py', ROOT / 'apply-bot-update.py', ROOT / 'build-browser.mjs', ROOT / 'README.md', ROOT / 'verify-practice.mjs', ROOT / 'verify-offline.mjs',
                   *(p for p in (ROOT / 'openvgc').rglob('*') if p.is_file() and '__pycache__' not in p.parts),
-                  *(p for p in (ROOT / 'web').rglob('*') if p.is_file() and p.name != 'champions.worker.js'
+                  *(p for p in (ROOT / 'web').rglob('*') if p.is_file() and p.name not in ('champions.worker.js', 'oubot.js', 'oubot.data')
                     and p.suffix!='.wasm' and p.parent not in (ROOT / 'web/openvgc/model',ROOT / 'web/openvgc/ort'))]:
             z.write(p,'browser-edition/' + p.relative_to(ROOT).as_posix())
     if source_out.stat().st_size > 25*1024*1024:
