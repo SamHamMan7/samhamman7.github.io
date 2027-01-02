@@ -241,7 +241,7 @@ function renderEvolve() {
 }
 let tester = null;
 function renderTest() {
-  tester ||= createTest(L, {el, button, sprite, samples, team: () => state.sets, legal: () => !!verdict?.errors && !verdict.errors.length, checking: () => state.sets.length === 6 && !verdict,
+  tester ||= createTest(L, {play: id => { if (save()) location.href = `./battle.html?saved=${encodeURIComponent(state.savedAs)}&foe=${encodeURIComponent(id)}`; }, el, button, sprite, samples, team: () => state.sets, legal: () => !!verdict?.errors && !verdict.errors.length, checking: () => state.sets.length === 6 && !verdict,
     pickFoe: done => pickTeam('Plan against', t => done({id: t.id || '', name: t.name, credit: t.credit, sets: L.unpack(t.packed).sets}), t => L.unpack(t.packed).sets.length === 6)});
   return tester.view();
 }

@@ -6,7 +6,7 @@ import {engineTeam, metaTeams} from './evolve-logic.js';
 const ROUNDS = 12, percent = x => Math.round(x * 100) + '%';
 
 /** page: {el, button, sprite, samples, team, legal, checking, pickFoe(callback)}. */
-export function createTest(L, {el, button, sprite, samples, team, legal, checking, pickFoe}) {
+export function createTest(L, {el, button, sprite, samples, team, legal, checking, pickFoe, play}) {
   let meta = null, run = null, helper = null, plan = null;
   const start = button('primary', begin, 'Test against the field'), stop = button('', () => { if (run?.live) { run.live = false; refresh(); } }, 'Stop'), other = button('', () => pickFoe(t => showPlan(t)), 'Plan for one team');
   const line = el('p', 'tb-evline'), bar = el('progress'), total = el('div', 'tb-total'), planBox = el('div', 'tb-plan'), rows = el('ul', 'tb-rows tb-foes'); line.setAttribute('role', 'status'); bar.max = 1; bar.setAttribute('aria-label', 'Progress');
@@ -55,6 +55,7 @@ export function createTest(L, {el, button, sprite, samples, team, legal, checkin
         el('h4', '', 'Expect'), el('ul', 'tb-brings', ...data.leads.map(b => el('li', '', el('span', 'tb-line', ...b.lead.map(k => mon(t.sets[k]))), el('span', 'small', `leads ${percent(b.p)} of the time`)))),
         el('p', 'small', 'Most likely to come: ' + t.sets.map((s, i) => [L.mons.get(s.mon).n, data.brought[i]]).sort((x, y) => y[1] - x[1]).map(([n, p]) => `${n} ${percent(p)}`).join(', ') + '.'));
     }
+    if (play && t.id) parts.push(el('div', 'tb-actions', button('primary', () => play(t.id), 'Play this matchup')));
     planBox.replaceChildren(...parts);
   }
   function refresh() {
