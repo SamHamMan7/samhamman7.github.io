@@ -72,6 +72,7 @@ th:first-child,td:first-child,th.l,td.l{text-align:left}
 .soft{color:var(--soft)}
 .search-analysis{border-top:1px solid var(--line);padding-top:12px;font-size:14px}.search-analysis summary{cursor:pointer;font-weight:600}.search-analysis li{margin:6px 0;line-height:1.45}
 .note{font-size:13px;color:var(--soft);line-height:1.5;max-width:75ch;margin:0}
+body.quiz .how{display:none}.how summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}.totals{background:var(--pane-bg);border-radius:var(--r-xl);padding:14px 18px}.chartbox{border-radius:var(--r-xl);overflow:hidden}.boardrow.nobar{grid-template-columns:minmax(0,1fr)!important}.right,.movebox{background:var(--pane-bg);border-radius:var(--r-xl);padding:16px 18px}.moves td:first-child{width:58px}
 body.quiz :is(#rv-totals,#rv-wrong,.chartbox,.movebox,.left>.ctl,#rv-bar,#rv-games){display:none!important}body.quiz .boardrow{grid-template-columns:minmax(0,1fr)}
 .wronghead{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.wrong .retry{display:inline-block;padding:10px 16px;border-radius:99px;background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600;font-size:14.5px}
 .quizlist{display:grid;gap:8px}.quizlist button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-align:left;min-height:52px;padding:10px 14px;border-radius:12px;border:1px solid var(--line-strong);background:var(--raised);color:var(--ink);font:inherit;font-size:15px;line-height:1.4;cursor:pointer}.quizlist button:disabled{cursor:default}.quizlist small{grid-column:1/-1;color:var(--soft)}.quizlist .right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,transparent)}.quizlist .wrongpick{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 14%,transparent)}
@@ -81,31 +82,37 @@ body.quiz :is(#rv-totals,#rv-wrong,.chartbox,.movebox,.left>.ctl,#rv-bar,#rv-gam
 @media(max-width:860px){.main{grid-template-columns:minmax(0,1fr);gap:20px}.left{display:contents}.right{order:1}.movebox{order:2}.moves{max-height:300px}.main{gap:14px}}
 @media(max-width:520px){h1{font-size:23px}.boardrow{grid-template-columns:24px minmax(0,1fr);gap:6px}.bar{font-size:11px}.ctl button{min-width:44px;padding:8px 10px}.ctl .play{min-width:76px}.chance b{font-size:36px}.tag{font-size:11.5px;bottom:4px;padding:4px 8px}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+
+.score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.score>div{background:var(--pane-bg);border-radius:var(--r-xl);padding:12px 14px;display:grid;gap:2px;align-content:start}.score span{font-size:13px;color:var(--soft)}.score b{font-size:26px;line-height:1.15;font-variant-numeric:tabular-nums}
+.keylist{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}.key{display:grid;gap:10px}.key h2{margin:0}.key .retry,.ctl .retry{padding:10px 16px;min-height:44px;border:0;border-radius:99px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;cursor:pointer}
+.moment{display:grid;gap:3px;align-content:start;text-align:left;width:100%;font:inherit;font-size:14.5px;line-height:1.4;color:var(--ink);background:var(--pane-bg);border:0;border-left:4px solid var(--ok);border-radius:10px;padding:11px 14px}.moment.down{border-left-color:var(--danger)}button.moment{cursor:pointer}button.moment:hover{background:var(--raised)}
+.moment .mh{display:flex;gap:8px;align-items:baseline;font-weight:700}.moment .mh small{font-size:13px;color:var(--soft);font-weight:400}.moment .mh b{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.say{display:grid;gap:3px}.say small{font-size:12.5px;color:var(--soft)}.say p{margin:0;font-size:16.5px;line-height:1.4;font-weight:600;display:flex;gap:10px;align-items:baseline}.say p b{margin-left:auto;font-variant-numeric:tabular-nums}.say .no{font-size:14.5px;color:var(--danger)}.say .yes{font-size:14.5px;color:var(--ok)}
+.more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.mk.ko{background:var(--ok);width:9px;height:9px}.mk.ko.bad{background:var(--danger)}
+body.quiz :is(.score,.key,.chartbox,.left>.ctl){display:none!important}
+@media(max-width:520px){.score{gap:8px}.score>div{padding:10px 11px}.score b{font-size:22px}}
 </style>
 <script src="/config/config.js"></script><script src="/js/lib/jquery-2.2.4.min.js"></script><script src="/js/battle-sound.js"></script><script src="/js/lib/html-css-sanitizer-minified.js"></script><script src="/js/lib/lodash.core.js"></script>
 <script src="/data/text/en.js"></script><script src="/js/battledata.js"></script><script src="/js/oldclient/storage.js"></script><script src="/data/pokedex-mini.js"></script><script src="/data/typechart.js"></script><script src="/data/pokedex.js"></script><script src="/data/moves.js"></script><script src="/js/battle.js"></script><script src="/js/battle-tooltips.js"></script>
-<script src="/js/battle-animations.js"></script><script src="/js/battle-animations-moves.js"></script><script src="/data/offline-resource-fallbacks.js"></script><script src="/sprites3d.js"></script><script src="/showdown-scene.js"></script>
+<script src="/js/battle-animations.js"></script><script src="/js/battle-animations-moves.js"></script><script src="/data/offline-resource-fallbacks.js"></script><script src="/showdown-scene.js"></script>
 <script defer src="./glass.js"></script></head><body class="lk-ground"><main class="wrap">
 <div class="top"><a class="back" href="./#play"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Games</a><a href="./battle.html">Play Discharge</a></div>
 <div><h1 id="rv-title">Game review</h1><div class="sub" id="rv-sub">Pick a finished Champions game below.</div></div>
 <div class="games" id="rv-games" role="group" aria-label="Your recent games"></div>
 <p class="empty" id="rv-empty" hidden>No saved games yet. Finish a Champions VGC game against Discharge and it shows up here (the last 8 are kept in this browser).</p>
 <section id="rv-status" hidden><p class="status" id="rv-status-text" role="status" aria-live="polite"></p><progress id="rv-progress" max="100" value="0" aria-label="Review progress"></progress></section>
-<div id="rv-body" hidden style="display:grid;gap:18px">
-<div class="totals" id="rv-totals"></div>
-<div class="wrong" id="rv-wrong" hidden></div>
+<div id="rv-body" hidden style="display:grid;gap:16px">
+<div class="score" id="rv-score"></div>
 <div class="chartbox"><div class="chart" id="rv-chart"></div><span>50%</span></div>
 <div class="main">
   <div class="left">
-    <div class="boardrow">
-      <div class="bar" id="rv-bar" role="img"><i></i><span class="foe"></span><span class="me"></span></div>
-      <section class="scene" aria-label="Board at this decision"><div class="fitbox"><div class="frame" id="rv-frame"></div></div><div class="tag" id="rv-tag" hidden></div><div class="hidelog"><div class="battle-log" id="rv-log"></div></div></section>
-    </div>
-    <div class="ctl"><button type="button" id="nv-first" aria-label="First decision"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button><button type="button" id="nv-prev" aria-label="Previous decision"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M18 5v14L6 12z"/></svg></button><button type="button" id="nv-next" aria-label="Next decision"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 5v14l12-7z"/></svg></button><button type="button" id="nv-last" aria-label="End of the game"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg></button><button type="button" class="play" id="nv-play">Play</button><span class="count" id="rv-count"></span></div>
-    <div class="movebox"><h2 style="margin-bottom:6px">Moves</h2><div class="moves" id="rv-moves" tabindex="0" aria-label="All decisions"></div></div>
+    <section class="scene" aria-label="Board at this decision"><div class="fitbox"><div class="frame" id="rv-frame"></div></div><div class="hidelog"><div class="battle-log" id="rv-log"></div></div></section>
+    <div class="ctl"><button type="button" id="nv-prev" aria-label="Previous decision"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M18 5v14L6 12z"/></svg></button><button type="button" class="play" id="nv-play">Play</button><button type="button" id="nv-next" aria-label="Next decision"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 5v14l12-7z"/></svg></button><span class="count" id="rv-count"></span></div>
   </div>
   <section class="right" id="rv-panel" aria-label="This decision"></section>
 </div>
+<section class="key" id="rv-key" aria-labelledby="rv-key-title"><div class="wronghead"><h2 id="rv-key-title">Key turns</h2><button type="button" class="retry" id="rv-retry" hidden>Retry your mistakes</button></div><div class="keylist" id="rv-keylist"></div></section>
 </div>
-<p class="note">Each of your options is played out for one turn in the Showdown simulator against what the bot was likely to do there, then the network you play against estimates who is winning. Grades are points of win chance against the best option: best under 1, good under 3, inaccuracy under 7, mistake under 15, blunder from there. It knows both teams, because the game is over, so on closed sheets it can fault a choice you had no way to see. In test games its win chances were close to how often that side really won, and its first guess at the bot’s move was usually right. The chances are the network’s own; at high ratings the bot also looks a turn ahead, which can change its mind. Luck compares where each turn left you with the average of playing the same two choices again; it is in points of win chance. Treat small gaps as a tie. Left and right arrow keys step through the game.</p>
+<details class="how"><summary>How this works</summary><p class="note">The win chance is the bot’s own estimate, knowing both teams. Each of your options is played out for one turn against what the bot was likely to do. A mistake costs 7 points of win chance or more against the best option; smaller gaps are close to a tie. Luck compares where each turn ended with the average of playing the same two choices again.</p></details>
 </main><script type="module" src="./review.js"></script></body></html>

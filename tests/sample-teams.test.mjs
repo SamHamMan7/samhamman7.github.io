@@ -26,7 +26,7 @@ test('sample teams: the sun team first, then credited tournament finishes', asyn
   const {BATTLE_SAMPLE_TEAMS: teams, BATTLE_SAMPLE_CREDIT: credit} = await loadSamples();
   assert.equal(teams[0].id, 'regmd-discharge-sun');
   assert.match(credit.name, /VGCPastes/);
-  assert.equal(teams.length, 148);
+  assert.ok(teams.length > 20 && teams.length <= 40); assert.equal(new Set(teams.map(t => t.name)).size, teams.length);
   assert.equal(new Set(teams.map(team => team.id)).size, teams.length);
   for (const team of teams) {
     assert.equal(team.format, FORMAT, team.id);
@@ -35,8 +35,7 @@ test('sample teams: the sun team first, then credited tournament finishes', asyn
     assert.equal(team.packed.split(']').length, 6, team.id);
   }
   for (const team of teams.slice(1)) {
-    assert.match(team.id, /^(MD|MC|MB|PC)\d+$/); assert.ok(['M-A', 'M-B', 'M-C', 'M-D'].includes(team.reg)); assert.ok(team.credit?.event && team.place <= 16, team.id);
-    assert.ok(team.name.startsWith(team.id + ' - '), team.name);
+    assert.match(team.id, /^MD\d+$/); assert.equal(team.reg, 'M-D'); assert.ok(team.name.length <= 28 && !/\d/.test(team.name), team.name);
     assert.match(team.source, /^https:\/\/pokepast\.es\/[0-9a-f]+$/);
     assert.ok(team.credit?.owner, team.id);
   }
@@ -111,4 +110,9 @@ test('sample teams pass the Champions validator, and Discharge plays a chosen te
     seen.add(team);
   }
   assert.equal(await draw(0, [4, 3, 2, 1]), seen.values().next().value);
+});
+
+test('hardly any two teams look alike', async () => {
+  const {BATTLE_SAMPLE_TEAMS: teams} = await loadSamples(), mons = t => t.packed.split(']').map(s => (s.split('|')[1] || s.split('|')[0]).split('-')[0]);
+  for (const a of teams.slice(1)) for (const b of teams.slice(1)) if (a !== b) assert.ok(mons(a).filter(m => mons(b).includes(m)).length <= 4, `${a.name} and ${b.name}`);
 });

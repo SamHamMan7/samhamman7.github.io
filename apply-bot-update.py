@@ -38,10 +38,18 @@ def apply_practice():
     for target in ('src/champions-browser/champions.worker.js',
                    'src/showdown-main.js',
                    'src/ai.worker.js',
+                   'src/engine.worker.js',
                    'src/ai/champions-team-abilities.mjs',
                    'scripts/lib/champions-team-variety.mjs'):
         shutil.copyfile(ROOT / 'bot-updates/practice' / Path(target).name, SNAPSHOT / target)
     shutil.copyfile(ROOT / 'bot-updates/practice/ps-rating.js', SNAPSHOT / 'src/core/ps-rating.js')
+    shutil.copyfile(ROOT / 'bot-updates/practice/ps-timer.js', SNAPSHOT / 'src/core/ps-timer.js')
+    (SNAPSHOT / 'src/ai/oubot').mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / 'bot-updates/practice/ou-bot.mjs', SNAPSHOT / 'src/ai/oubot/ou-bot.mjs')
+    # The Foul Play search, for OU as well as Random Battle, on several cores.
+    for name, target in {'foulplay-search.mjs': 'foulplay/randbats.mjs', 'foulplay-ou.mjs': 'foulplay/ou.mjs', 'foulplay-ou-sets.js': 'foulplay/ou-sets.js',
+                         'foulplay-pool.mjs': 'foulplay/search-pool.mjs', 'worker-dispatch.js': 'neural/worker-dispatch.js'}.items():
+        shutil.copyfile(ROOT / 'bot-updates/practice' / name, SNAPSHOT / 'src/ai' / target)
     # The 126 teams the prebuilt Champions worker rotates through (the picker's older Reg M-D list).
     shutil.copyfile(ROOT / 'bot-updates/practice/champions-practice-teams.json', SNAPSHOT / 'src/data/champions-practice-teams.json')
 

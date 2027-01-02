@@ -68,16 +68,62 @@ export function luck(steps, result) {
   return {n: turns.length, total, turns, at: new Map(turns.map(t => [t.i, t.value]))};
 }
 
-/** Your two best plans against the two likeliest replies, or null where there is nothing to compare. */
-export function planGrid(step) {
-  if (!step?.net || !scored(step) || (step.replies?.length ?? 0) < 2) return null;
-  const rows = [...(step.rows ?? [])].sort((a, b) => b.chance - a.chance).filter(r => Number.isFinite(r.grid?.[0]) && Number.isFinite(r.grid?.[1])).slice(0, 2);
-  return rows.length < 2 ? null : {plans: rows.map(r => ({label: r.label, share: r.share, you: !!r.you})), replies: step.replies.slice(0, 2).map(r => ({label: r.label, share: r.share})), cells: rows.map(r => r.grid.slice(0, 2))};
+/** The same luck for both sides: how many points of win chance the dice handed to each, and who got the crits and the misses. */
+export function bothLuck(steps, tail, result) {
+  const l = luck(steps, result), lines = [...steps.flatMap(s => s.lines ?? []), ...(tail ?? [])], side = () => ({points: 0, crits: 0, misses: 0}), out = {n: l.n, p1: side(), p2: side()}; let mover = '';
+  for (const t of l.turns) out[t.value > 0 ? 'p1' : 'p2'].points += Math.abs(t.value);
+  for (const line of lines) {
+    const [, kind, who = ''] = line.split('|'), at = who.slice(0, 2);
+    if (kind === 'move') mover = at; else if (kind === '-crit' && at !== mover && out[mover]) out[mover].crits++; else if (kind === '-miss' && out[at]) out[at].misses++;
+  }
+  return out;
+}
+
+const named = ident => { const m = /^(p[12])[abc]?: (.+)$/.exec(ident || ''); return m && {side: m[1], name: m[2], text: (m[1] === 'p1' ? 'your ' : 'the opposing ') + m[2]}; };
+const upper = t => t.charAt(0).toUpperCase() + t.slice(1);
+/** What mattered in these lines: {kind: 'ko'|'crit'|'miss'|'stuck', text}, KOs first. */
+export function events(lines) {
+  const out = []; let move = null, crits = new Set(), cause = new Map();
+  const STUCK = {flinch: 'flinched', par: 'was fully paralyzed', slp: 'slept', frz: 'was frozen solid', recharge: 'had to recharge', 'move: Taunt': 'was taunted'};
+  for (const line of lines ?? []) {
+    const [, kind, who, detail, ...rest] = line.split('|'), mon = named(who);
+    if (kind === 'move' && mon) { move = {...mon, move: detail}; crits = new Set(); cause = new Map(); }
+    else if (kind === '-crit' && mon) { crits.add(who); if (move) out.push({kind: 'crit', on: who, text: upper(`${move.text}’s ${move.move} was a critical hit on ${mon.text}.`)}); }
+    else if (kind === '-miss' && mon) { const on = named(detail); out.push({kind: 'miss', text: upper(`${mon.text}’s ${move?.move || 'move'} missed${on ? ' ' + on.text : ''}.`)}); }
+    else if (kind === 'cant' && mon && STUCK[detail]) out.push({kind: 'stuck', text: upper(`${mon.text} ${STUCK[detail]}.`)});
+    else if (kind === '-damage' && mon) { const from = rest.find(t => t.startsWith('[from]')); cause.set(who, from ? from.slice(7).replace(/^(item|ability|move): /, '') : ''); }
+    else if (kind === 'faint' && mon) {
+      const from = cause.get(who), NAMES = {brn: 'its burn', psn: 'poison', tox: 'poison', sandstorm: 'Sandstorm', Recoil: 'recoil'};
+      const crit = out.findIndex(e => e.kind === 'crit' && e.on === who && crits.has(who)); if (crit >= 0 && !from) out.splice(crit, 1);
+      out.push({kind: 'ko', side: mon.side, crit: crit >= 0 && !from, text: upper(from ? `${mon.text} fainted from ${NAMES[from] || from}.` : move && move.text !== mon.text ? `${move.text}’s ${move.move} KO’d ${mon.text}${crit >= 0 ? ' with a critical hit' : ''}.` : `${mon.text} fainted.`)});
+    }
+  }
+  const order = {ko: 0, crit: 1, miss: 2, stuck: 3}; return out.sort((a, b) => order[a.kind] - order[b.kind]);
+}
+/** Every turn with the win chance before and after it and what happened. Replacements in the middle belong to their turn. */
+export function turns(steps, tail, result) {
+  const at = steps.map((s, i) => s.kind === 'move' && chanceAt(s) !== null ? i : -1).filter(i => i >= 0), luckAt = luck(steps, result).at;
+  return at.map((i, k) => {
+    const next = at[k + 1] ?? steps.length, after = next < steps.length ? chanceAt(steps[next]) : result === 'win' ? 100 : result === 'loss' ? 0 : null;
+    const lines = [...steps.slice(i + 1, next + 1).flatMap(s => s.lines ?? []), ...(next >= steps.length ? tail ?? [] : [])];
+    return {i, turn: steps[i].turn, before: chanceAt(steps[i]), after, end: next >= steps.length, loss: grade(steps[i]) && !steps[i].same ? Math.max(0, steps[i].loss ?? 0) : 0, luck: luckAt.get(i) ?? 0, events: events(lines)};
+  });
+}
+/** The turns that decided the game, in order: big changes in win chance, and your mistakes. */
+export function moments(steps, tail, result, limit = 5) {
+  return turns(steps, tail, result).filter(t => t.after !== null).map(t => ({...t, change: t.after - t.before})).filter(t => Math.abs(t.change) >= 10 || t.loss >= 7)
+    .sort((a, b) => Math.max(Math.abs(b.change), b.loss) - Math.max(Math.abs(a.change), a.loss)).slice(0, limit).sort((a, b) => a.i - b.i).map(t => ({...t, title: titleOf(t)}));
+}
+export function titleOf(t) {
+  const kos = t.events.filter(e => e.kind === 'ko').length, change = (t.after ?? t.before) - t.before;
+  if (t.loss >= 7 && t.loss >= -t.luck) return 'Your mistake';
+  if (Math.abs(t.luck) >= 10 && Math.abs(t.luck) >= Math.abs(change) * .5) return t.luck > 0 ? 'Lucky for you' : 'Unlucky for you';
+  return kos > 1 ? kos + ' KOs' : kos ? 'KO' : change >= 0 ? 'Good turn' : 'Bad turn';
 }
 
 /** Your mistakes as puzzles: the same position, every option the review looked at in a fixed shuffled order, worst mistakes first. */
 export function retries(steps, limit = 6) {
-  return worst(steps, limit).filter(({s}) => (s.rows?.length ?? 0) > 1).map(({s, i}) => {
+  return worst(steps, limit).filter(({s}) => (s.rows?.length ?? 0) > 2).map(({s, i}) => {
     const key = t => { let h = 7 + i; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
     return {i, options: [...s.rows].sort((a, b) => key(a.label) - key(b.label)).map(r => ({label: r.label, chance: r.chance, loss: Math.max(0, Math.max(...s.rows.map(x => x.chance)) - r.chance), you: !!r.you}))};
   });

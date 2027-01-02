@@ -227,7 +227,7 @@ function renderTeams() {
   return [el('h3', '', 'Published teams like yours'), state.sets.length ? list.length ? el('ul', 'tb-rows', ...list.map(({team, line, shared}) => {
     const c = team.credit, a = el('a', '', 'Paste'); a.href = team.source; a.target = '_blank'; a.rel = 'noopener noreferrer';
     return el('li', 'tb-row', el('div', 'grow', el('strong', '', `${team.id} · ${c.owner}`), el('span', 'tb-line', ...line.map(m => { const s = sprite(m, 's32'); s.alt = nameOf(m); if (!shared.includes(m)) s.style.opacity = '.55'; return s; })), el('span', 'small', `Shares ${shared.length}. `, [c.event, c.rank, c.date].filter(Boolean).join(', ') + '. ', a)),
-      (() => { const b = button('', () => load(L.unpack(team.packed), team.name, `${team.id} loaded.`), 'Load'); b.setAttribute('aria-label', `Load ${team.id}`); return b; })());
+      (() => { const b = button('', () => load(L.unpack(team.packed), team.name, `${team.name} loaded.`), 'Load'); b.setAttribute('aria-label', `Load ${team.name}`); return b; })());
   })) : el('p', '', 'No published team on this site shares two of your Pokémon.') : el('p', '', 'Add a Pokémon to find teams that use it.'),
   el('p', 'small muted', 'From the VGCPastes Repository, credited to the players who shared them.')];
 }
@@ -235,7 +235,8 @@ function renderTeams() {
 let evolver = null;
 function renderEvolve() {
   evolver ||= createEvolve(L, {el, button, sprite, samples, team: () => state.sets, legal: () => !!verdict?.errors && !verdict.errors.length, checking: () => state.sets.length === 6 && !verdict,
-    use: change => { keep(); state.sets = structuredClone(change.sets); slot = change.slot; changed(); say(`${change.text}: done.`, true); }});
+    started: () => tester?.release(),
+    use: change => { keep(); state.sets = structuredClone(change.sets); slot = change.slot; changed(); say(`Now using: ${change.text}.`, true); }});
   return evolver.view();
 }
 let tester = null;
@@ -369,10 +370,10 @@ $('tb-play').addEventListener('click', () => { if (save()) location.href = './ba
 // The validator puts details such as "(You have more than 1 Focus Sash)" on a line of their own.
 function joinNotes(errors) { const out = []; for (const e of errors) { if (out.length && /^\s*\(/.test(e)) out[out.length - 1] += ' ' + e.trim(); else out.push(e); } return out; }
 function openSaved(t) { if (load(L.unpack(t.packed), t.name, `“${t.name}” opened.`)) { state.savedAs = t.full; store.set(DRAFT, JSON.stringify(state)); } else say('That team has no Reg M-D Pokémon in it.'); }
-$('tb-open').addEventListener('click', () => pickTeam('Open a team', t => t.credit ? load(L.unpack(t.packed), t.name, `${t.id} loaded.`) : openSaved(t)));
+$('tb-open').addEventListener('click', () => pickTeam('Open a team', t => t.credit ? load(L.unpack(t.packed), t.name, `${t.name} loaded.`) : openSaved(t)));
 function pickTeam(title, done, fits = () => true) {
   const list = [...mine().filter(fits).map(t => ({name: t.name || 'Untitled', packed: t.packed, sub: 'Saved in this browser', go: () => done(t)})),
-    ...samples().filter(t => t.format === FORMAT && t.credit && fits(t)).map(t => ({name: t.name, packed: t.packed, sub: `Reg ${t.reg}`, go: () => done(t)}))];
+    ...samples().filter(t => t.format === FORMAT && t.credit && fits(t)).map(t => ({name: t.name, packed: t.packed, sub: t.credit.owner, go: () => done(t)}))];
   pick({title, placeholder: 'Team name or Pokémon', note: 'Published teams are from the VGCPastes Repository.', onPick: go => go(),
     list: list.map(t => { const line = t.packed.split(']').map(p => { const f = p.split('|'); return L.find(f[1] || f[0]); }).filter(Boolean); return {name: t.name, value: t.go, find: toID(t.name) + ' ' + line.map(m => toID(nameOf(m.mon))).join(' '), draw: () => [el('span', 'grow', t.name, el('span', 'small', t.sub), el('span', 'tb-line', ...line.map(m => sprite(m.mon, 's32'))))]}; })});
 }
@@ -392,7 +393,7 @@ try {
   const params = new URLSearchParams(location.search), sample = samples().find(t => t.id === params.get('sample')), saved = params.has('saved') && mine().find(t => t.full === params.get('saved'));
   try { const d = JSON.parse(store.get(DRAFT)); if (d?.sets?.every(x => L.mons.has(x.mon) && x.moves?.length === 4 && x.sp?.length === 6 && L.natures[x.nature] && L.abilities[x.ability] && (!x.item || L.items[x.item]) && x.moves.every(m => !m || L.moves.has(m)))) state = {name: d.name || '', savedAs: d.savedAs || '', sets: d.sets.slice(0, 6)}; } catch {}
   if (params.size) history.replaceState(null, '', location.pathname);
-  if (sample) load(L.unpack(sample.packed), sample.name, `${sample.id} loaded.`); else if (saved) openSaved(saved); else changed();
+  if (sample) load(L.unpack(sample.packed), sample.name, `${sample.name} loaded.`); else if (saved) openSaved(saved); else changed();
 } catch (error) {
   console.error(error);
   $('tb-legal').textContent = 'The format data didn’t load. Reload the page to try again.';

@@ -22,14 +22,14 @@ export function metaTeams(L, samples, limit = 40) {
   return list.sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id)).slice(0, limit);
 }
 
-/** One-step changes worth trying: other Pokemon, other usual sets, single moves. locked: slots to leave alone. */
-export function proposals(L, sets, {locked = new Set(), swaps = true, tweaks = true, perSlot = 8} = {}) {
+/** One-step changes worth trying: other Pokemon, other usual sets, single moves. locked: slots to leave alone. kept: slots whose Pokemon stays but whose set may change. */
+export function proposals(L, sets, {locked = new Set(), kept = new Set(), swaps = true, tweaks = true, perSlot = 8} = {}) {
   const out = [], name = s => L.mons.get(s.mon).n;
   const add = (slot, set, kind, text) => out.push({slot, kind, text, sets: sets.map((s, i) => i === slot ? set : clone(s))});
   sets.forEach((cur, slot) => {
     if (locked.has(slot)) return;
     const rest = sets.filter((_, i) => i !== slot), m = L.mons.get(cur.mon), taken = new Set(rest.map(s => s.item).filter(Boolean)), stones = rest.filter(L.megaOf).length;
-    if (swaps) for (const p of L.partners(rest, perSlot + 1).filter(p => p.mon.id !== cur.mon).slice(0, perSlot)) add(slot, L.suggestSet(p.mon.id, rest), 'swap', `${name(cur)} → ${p.mon.n}`);
+    if (swaps && !kept.has(slot)) for (const p of L.partners(rest, perSlot + 1).filter(p => p.mon.id !== cur.mon).slice(0, perSlot)) add(slot, L.suggestSet(p.mon.id, rest), 'swap', `${name(cur)} → ${p.mon.n}`);
     if (!tweaks || !m.u) return;
     const usual = m.u.sets.filter(([item, n]) => !taken.has(item) && item !== cur.item && n >= Math.max(4, m.u.n * 0.04) && !(stones >= 2 && L.items[item]?.mega)).slice(0, 2);
     for (const [item, , ability, nature, list] of usual) {
@@ -67,18 +67,21 @@ export function margin({n, sum, squares}, alpha = 0.05, plan = 400) {
   return {mean, half: Math.min(1, Math.sqrt(variance * (n + rho) / n ** 2 * (2 * a + Math.log((n + rho) / rho))))};
 }
 
-/** What changed between two versions of a team, slot by slot: [{slot, mon, was, lines}]. `was` is set when the Pokemon itself changed. */
+const LABEL = ['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'];
+/** What changed between two versions of a team, slot by slot: [{slot, mon, was, lines: [[what, text]]}]. `was` is set when the
+ *  Pokemon itself changed, and then the lines are its whole new set. */
 export function differences(L, before, after) {
-  const item = s => s.item ? L.items[s.item].n : 'no item', move = id => L.moves.get(id).n, spread = s => s.sp.map((v, i) => v ? `${v} ${['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'][i]}` : '').filter(Boolean).join(' / ') || 'none';
+  const item = s => s.item ? L.items[s.item].n : 'none', move = id => L.moves.get(id).n, short = [null, 'Atk', 'Def', 'SpA', 'SpD', 'Spe'];
+  const nature = n => { const [up, down] = L.natures[n] || []; return up === undefined ? n : `${n} (+${short[up]} −${short[down]})`; };
   return after.flatMap((b, slot) => {
     const a = before[slot]; if (!a || JSON.stringify(a) === JSON.stringify(b)) return [];
-    if (a.mon !== b.mon) return [{slot, mon: b.mon, was: a.mon, lines: [`${item(b)}, ${L.abilities[b.ability].n}`, b.moves.filter(Boolean).map(move).join(', ')]}];
+    if (a.mon !== b.mon) return [{slot, mon: b.mon, was: a.mon, lines: [['Item', item(b)], ['Ability', L.abilities[b.ability].n], ['Moves', b.moves.filter(Boolean).map(move).join(', ')], ['Nature', nature(b.nature)], ['EVs', b.sp.map((v, i) => v ? `${v} ${LABEL[i]}` : '').filter(Boolean).join(' / ') || 'none']]}];
     const out = a.moves.filter(m => m && !b.moves.includes(m)), into = b.moves.filter(m => m && !a.moves.includes(m)), lines = [];
-    if (a.item !== b.item) lines.push(`${item(a)} → ${item(b)}`);
-    if (a.ability !== b.ability) lines.push(`${L.abilities[a.ability].n} → ${L.abilities[b.ability].n}`);
-    if (out.length || into.length) lines.push(`${out.map(move).join(', ') || 'empty'} → ${into.map(move).join(', ') || 'empty'}`);
-    if (a.nature !== b.nature) lines.push(`${a.nature} → ${b.nature}`);
-    if (String(a.sp) !== String(b.sp)) lines.push(`Points: ${spread(b)}`);
+    if (a.item !== b.item) lines.push(['Item', `${item(a)} → ${item(b)}`]);
+    if (a.ability !== b.ability) lines.push(['Ability', `${L.abilities[a.ability].n} → ${L.abilities[b.ability].n}`]);
+    if (out.length || into.length) lines.push(['Moves', `${out.map(move).join(', ') || 'empty'} → ${into.map(move).join(', ') || 'empty'}`]);
+    if (a.nature !== b.nature) lines.push(['Nature', `${nature(a.nature)} → ${nature(b.nature)}`]);
+    if (String(a.sp) !== String(b.sp)) lines.push(['EVs', b.sp.map((v, i) => v === a.sp[i] ? '' : `${LABEL[i]} ${a.sp[i]} → ${v}`).filter(Boolean).join(', ')]);
     return lines.length ? [{slot, mon: b.mon, was: null, lines}] : [];
   });
 }

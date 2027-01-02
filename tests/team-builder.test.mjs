@@ -128,7 +128,7 @@ test('suggestions beat plain popularity on line-ups they have not seen', () => {
 
 test('the changes Evolve tries are legal', async () => {
   const {proposals} = await import('../web/evolve-logic.js'), wrong = [];
-  for (const sets of [L.fill([L.suggestSet('gholdengo', [])]), L.unpack(samples[3].packed).sets, L.unpack(samples[40].packed).sets])
+  for (const sets of [L.fill([L.suggestSet('gholdengo', [])]), L.unpack(samples[3].packed).sets, L.unpack(samples[20].packed).sets])
     for (const p of proposals(L, sets)) { const errors = await validate(L.exportTeam(p.sets)); if (errors.length) wrong.push(p.text + ': ' + errors[0]); }
   assert.deepEqual(wrong, []);
 });

@@ -1,5 +1,5 @@
 // Draws a position in the real Pokémon Showdown battle screen (the pinned client's renderer),
-// offline, with the site's 2D sprites (3D ones when online, see sprites3d.js) and no sound. Used by Damage guess and Puzzles.
+// offline, with the site's 2D sprites and no sound. Used by Damage guess and Puzzles.
 (() => {
   if (!window.Dex || !window.Battle) return;
   Dex.resourcePrefix = '/'; Dex.fxPrefix = '/fx/';
@@ -12,7 +12,9 @@
     data.cryurl = '';
     return data;
   };
-  Dex.getSpriteData = window.Sprites3D ? window.Sprites3D.wrap(Dex, getSpriteData, flat) : flat;
+  Dex.getSpriteData = flat;
+  // Some new Megas have no art in the set yet: show the Pokemon as it was before.
+  addEventListener('error', e => { const img = e.target; if (!(img instanceof HTMLImageElement)) return; const plain = img.src.replace(/(\/sprites\/gen5(?:-back)?(?:-shiny)?\/[a-z0-9]+)-mega[a-z]?\.png$/, '$1.png'); if (plain !== img.src) img.src = plain; }, true);
   const getTypeIcon = Dex.getTypeIcon.bind(Dex);
   Dex.getTypeIcon = (...args) => getTypeIcon(...args).replace(/%3f%3f%3f\.png/ig, 'unknown.png');
   try { window.Storage?.prefs?.('mute', true); } catch {}

@@ -1,7 +1,9 @@
 import {chooseAction, legalActions} from './ai/policy.js';
 import {chooseWorkerAction} from './ai/neural/worker-dispatch.js';
+import {hear} from './ai/oubot/ou-bot.mjs';
 import {initializeBundledNeuralPreview} from './ai/neural/experimental.js';
 self.onmessage = async ({data}) => {
+  if (data.type === 'heard') return hear(data.lines);
   try {
     const started = performance.now();
     if(data.difficulty==='Neural Preview'&&data.view?.format==='gen9randombattle')await initializeBundledNeuralPreview();

@@ -12,7 +12,7 @@
   const teams = new Map([[RANDOM, null]]);
   function fill(select, first) {
     const was = select.value; select.replaceChildren(); const group = (name, list, key) => { if (!list.length) return; const g = document.createElement('optgroup'); g.label = name; list.forEach((t, i) => { teams.set(key + i, t.packed); g.append(new Option(t.name, key + i)); }); select.append(g); };
-    select.append(new Option('A random tournament team', RANDOM)); group('Your teams', saved(), 'mine'); group('Tournament teams', samples(), 'pub'); select.value = was || first; if (!select.value) select.value = RANDOM;
+    select.append(new Option('A random team', RANDOM)); group('Your teams', saved(), 'mine'); group('Ready-made teams', samples(), 'pub'); select.value = was || first; if (!select.value) select.value = RANDOM;
   }
   fill($id('sb-bot'), 'mine0'); fill($id('sb-foe'), RANDOM);
   const any = () => { const s = samples(); return s[Math.floor(Math.random() * s.length)].packed; };

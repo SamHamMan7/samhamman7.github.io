@@ -4,7 +4,6 @@
 const VERSION = '__VERSION__';
 const CACHE = 'math-play-' + VERSION, PACKS = 'math-play-packs';
 const CORE = ['/index.html', '/gate.js', '/look.js', '/look.css', '/site.css', '/site.js', '/site-icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest', '/offline-manifest.json'];
-const AUTO_LIMIT = 60 * 1048576; // bigger updates wait for the button
 let manifestPromise, downloading;
 const blobs = new Map();
 async function manifest() {
@@ -120,25 +119,36 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   // A device with an offline copy gets the changed files before the new version takes over, so it
   // always has one complete version. Without a connection the old one simply stays.
   try {
-    if (await earlier() && !navigator.connection?.saveData && (await plan()).need <= AUTO_LIMIT) await download(true);
+    if (await earlier()) await download(true);
   } catch (error) { if (error instanceof TypeError) throw error; planned = null; }
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', event => event.waitUntil((async () => {
   await clean().catch(() => {});
   await self.clients.claim();
-  if (await ready().catch(() => false)) await broadcast({type: 'download-complete'});
+  if (await ready().catch(() => false)) await broadcast({type: 'download-complete'}); else auto(); // not awaited: pages would wait for it
 })()));
+// Saves the site by itself whenever something is missing. Only the first copy (about 180 MB) waits for
+// Wi-Fi or the button; updates are small.
+function start() {
+  return downloading ||= download().then(async () => { await clean(); await broadcast({type: 'download-complete'}); })
+    .catch(e => { planned = null; return broadcast({type: 'download-error', error: e.name === 'QuotaExceededError' ? 'There is not enough browser storage.' : e.message}); }).finally(() => { downloading = null; });
+}
+const waits = old => !old && navigator.connection?.type === 'cellular';
+let tried = 0;
+async function auto() {
+  if (downloading || navigator.onLine === false || Date.now() - tried < 60000) return;
+  tried = Date.now();
+  try { if (!await ready() && !waits((await plan()).old)) await start(); } catch {}
+}
 self.addEventListener('message', event => {
   const answer = data => event.ports[0]?.postMessage(data);
   if (event.data?.type === 'status') event.waitUntil((async () => {
     const isReady = await ready(); if (isReady) return answer({ready: true, downloading: false});
-    const {need, old} = await plan(); answer({ready: false, downloading: !!downloading, need, update: !!old});
+    const {need, old} = await plan(); answer({ready: false, downloading: !!downloading, need, update: !!old, waits: waits(old)});
   })().catch(e => answer({error: e.message})));
   if (event.data?.type === 'download') {
-    if (!downloading) downloading = download().then(async () => { await clean(); await broadcast({type: 'download-complete'}); })
-      .catch(e => { planned = null; return broadcast({type: 'download-error', error: e.name === 'QuotaExceededError' ? 'There is not enough browser storage.' : e.message}); }).finally(() => { downloading = null; });
-    event.waitUntil(downloading);
+    event.waitUntil(start());
   }
 });
 async function fromPack(path) {
@@ -155,6 +165,7 @@ async function fromPack(path) {
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || event.request.method !== 'GET') return;
+  if (event.request.mode === 'navigate') event.waitUntil(new Promise(r => setTimeout(r, 3000)).then(auto)); // the page itself goes first
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const path = url.pathname === '/' ? '/index.html' : decodeURI(url.pathname);

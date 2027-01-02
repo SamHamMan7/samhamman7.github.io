@@ -134,7 +134,7 @@ const STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 export class Thinker {
   constructor({battle, player, side = 'p2', models, dex, legal, predictor, open, rng = Math.random, settings = {}}) {
     models = together(models);
-    Object.assign(this, {battle, player, side, foe: other(side), models, dex, legal, predictor, open, rng, o: {worlds: 2, own: 5, foe: 3, ms: 2500, ...settings}});
+    Object.assign(this, {battle, player, side, foe: other(side), models, dex, legal, predictor, open, rng, o: {worlds: 2, own: 5, foe: 3, ms: 2500, combos: 2, ...settings}});
     this.share = shared(models, battle); this.lines = [];
   }
   note(chunk) { for (const l of String(chunk).split('\n')) if (l.startsWith('|') && !l.startsWith('|request|')) this.lines.push(l); }
@@ -189,9 +189,38 @@ export class Thinker {
     s.ots = this.open; s.bring = four; s.receive(this.lines.filter(l => !l.startsWith('|showteam|') && !l.startsWith('|poke|')));
     return {battle: b, seats: {[this.side]: this.player, [this.foe]: s}, share: this.share, models: this.models, legal: this.legal};
   }
+  /**
+   * Plays the network rarely thinks of, so that they get played out too. (1) Setting off your own partner: a hit it is weak
+   * to for Weakness Policy, a Dark move for Justified, Beat Up for Rage Fist and so on. (2) Where it wants a move that costs
+   * the next turn (Hydro Cannon, Hyper Beam) on a target at half HP or less: the same turn with an ordinary attack.
+   */
+  extras(request, rows, options, legal) {
+    if (!request.active || request.forceSwitch) return [];
+    const mine = this.battle[this.side].active, known = new Map(rows.map(r => [r.command, r.p])), playable = new Set(legal.map(j => j.command)), dexMove = (slot, text) => { const m = /^move (\d)(?: (-?\d))?/.exec(text), id = m && request.active[slot]?.moves[m[1] - 1]?.id; return id ? {...m, move: this.dex.moves.get(id), target: +(m[2] || 0)} : null; };
+    const parts = c => c.split(', '), out = new Map(), add = (command, p) => { if (playable.has(command) && !options.some(o => o.command === command)) out.set(command, Math.max(p, known.get(command) ?? 0, out.get(command) ?? 0)); };
+    const likes = [new Map(), new Map()]; for (const r of rows) parts(r.command).forEach((c, i) => likes[i]?.set(c, (likes[i].get(c) || 0) + r.p));
+    const helps = (move, mate) => {
+      const weak = mate.item === 'weaknesspolicy' && this.dex.getImmunity(move.type, mate) && this.dex.getEffectiveness(move.type, mate) > 0, a = mate.ability;
+      return weak || a === 'justified' && move.type === 'Dark' || a === 'watercompaction' && move.type === 'Water' || a === 'steamengine' && ['Water', 'Fire'].includes(move.type) || a === 'thermalexchange' && move.type === 'Fire' || move.id === 'beatup' && mate.moveSlots.some(m => m.id === 'ragefist');
+    };
+    const combos = [];
+    for (const {command} of legal) {
+      const c = parts(command); if (c.length !== 2) continue;
+      for (const i of [0, 1]) { const x = dexMove(i, c[i]), mate = mine[1 - i]; if (x && mate?.hp && x.move.category !== 'Status' && (x.target === -(2 - i) || x.move.target === 'allAdjacent') && helps(x.move, mate)) combos.push({command, p: likes[1 - i].get(c[1 - i]) || 0}); }
+    }
+    for (const x of combos.sort((a, b) => b.p - a.p).slice(0, this.o.combos)) add(x.command, .1);
+    for (const o of options) {
+      const c = parts(o.command); for (const i of [0, 1]) {
+        const x = dexMove(i, c[i] || ''); if (!x?.move.flags.recharge || x.target < 1) continue; const foe = this.battle[this.foe].active[x.target - 1]; if (!foe?.hp || foe.hp * 2 > foe.maxhp) continue;
+        for (const command of playable) { const d = parts(command), y = d[1 - i] === c[1 - i] && dexMove(i, d[i]); if (y && y.move.category !== 'Status' && !y.move.flags.recharge && (y.target === x.target || y.move.target === 'allAdjacentFoes')) add(command, o.p); }
+      }
+    }
+    return [...out].map(([command, p]) => ({command, p, extra: true})).sort((a, b) => b.p - a.p).slice(0, 4);
+  }
   /** The command to play, or null when it could not look ahead (the caller then plays the network's own move). */
   async choose(request) {
     const legal = this.legal(request), own = await policy(this.models.net, clone(this.player, this.share), request, legal), options = own.rows.slice(0, this.o.own);
+    if (this.o.combos) try { options.push(...this.extras(request, own.rows, options, legal)); } catch (e) { this.fault ??= e; }
     this.last = {rows: options, value: own.value}; if (options.length < 2) return options[0]?.command ?? null;
     const totals = options.map(() => [0, 0]), started = performance.now();
     for (let w = 0; w < this.o.worlds; w++) {

@@ -31,12 +31,13 @@ export function entry(old) {
 export function current(e) { const now = glicko(e, e.games); return {...now, gxe: gxe(now.r, now.rd)}; }
 // The bot has no Glicko of its own: it is placed so that both scales expect the same result from an even match-up.
 const foeGlicko = (elo, e) => ({r: current(e).r + (elo - e.elo), rd: 50});
-export function play(old, foeElo, score, now = Date.now() / 1000) {
+/** foeR: the bot's own Glicko rating, when it is known (BOT below). */
+export function play(old, foeElo, score, now = Date.now() / 1000, foeR = null) {
   const e = entry(old);
   if (e.until && now > e.until) { let days = Math.min(1000, Math.ceil((now - e.until) / PERIOD)), next = glicko(e, e.games); while (--days > 0) next = glicko(next, []); Object.assign(e, next, {games: []}); }
   if (!e.until || now > e.until) e.until = nextPeriod(now);
   const elo = nextElo(e.elo, foeElo, score);
-  e.games = [...e.games, {...foeGlicko(foeElo, e), score}]; e.elo = elo; e.peak = Math.max(e.peak, elo); e[score > .5 ? 'w' : score < .5 ? 'l' : 't']++; e.history = [...e.history, Math.round(elo)].slice(-60);
+  e.games = [...e.games, {...(foeR === null ? foeGlicko(foeElo, e) : {r: foeR, rd: 50}), score}]; e.elo = elo; e.peak = Math.max(e.peak, elo); e[score > .5 ? 'w' : score < .5 ? 'l' : 't']++; e.history = [...e.history, Math.round(elo)].slice(-60);
   return e;
 }
 
@@ -52,5 +53,12 @@ export function level(rating) {
   const a = COST[i - 1], b = COST[i], x = a[0] + (b[0] - a[0]) * (cost - a[1]) / (b[1] - a[1]);
   return {slips: Math.min(1, x), loose: Math.max(0, x - 1), look: 0};
 }
+/**
+ * What the full-strength bot counts as in each format. Estimates: every Showdown ladder has its own scale, and Random Battle
+ * runs far higher than the others. Foul Play, which the Random Battle bot is ported from, was at 2351 Elo and 1911 Glicko
+ * there (Aug 2026); this port has a phone's few cores and about four seconds, so it is placed lower. In OU a player
+ * reported 1930 with Foul Play on a strong computer.
+ */
+export const BOT = {vgc: {elo: TOP, r: 1750}, gen9ou: {elo: 1750, r: 1800}, gen9randombattle: {elo: 2100, r: 1850}};
 /** Someone near your rating, as the ladder finds. */
 export const pair = (elo, rng = Math.random) => Math.round(Math.max(TOP - LOOK - 540, Math.min(TOP, elo + (rng() - .5) * 120)));

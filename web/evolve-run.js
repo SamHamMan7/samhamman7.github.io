@@ -66,7 +66,7 @@ export async function evolve({L, sets, meta, helpers, seed = 1, options = () => 
         if (see.length) await Promise.all(list.map(async c => {
           if (stopped()) return;
           for (const x of await ask('guess', {teams: [c.team, ...see.map(i => foes[i])], jobs: see.map((_, k) => [0, k + 1])})) { c.sum += x; c.seen++; } state.done += see.length;
-          state.leading = list.filter(c => c.seen).sort((x, y) => y.sum / y.seen - x.sum / x.seen).slice(0, 3).map(c => c.change.text); tell();
+          state.leading = list.filter(c => c.seen).sort((x, y) => y.sum / y.seen - x.sum / x.seen).slice(0, 4).map(c => ({change: c.change, guess: c.sum / c.seen})); tell();
         }));
         if (stopped()) return end('stopped');
         list = list.sort((x, y) => y.sum / y.seen - x.sum / x.seen).slice(0, keep);
@@ -94,6 +94,14 @@ export async function evolve({L, sets, meta, helpers, seed = 1, options = () => 
     if (kept >= 0) { team = rows[kept].change.sets; line = null; idle = 0; } else if (++idle >= PATIENCE) return end('settled');
   }
   return end('done');
+}
+
+/** What a generation that was cut short had found: {n, sets, wins, games, rows, leading}, or null. Plain data. */
+export function partial(state) {
+  const now = state?.now; if (!now) return null; const plain = c => ({text: c.text, kind: c.kind, slot: c.slot, sets: c.sets});
+  const rows = now.rows.filter(r => r.games).map(r => ({...plain(r.change), wins: r.wins, games: r.games, gain: likely(r.s), out: r.out})).sort((a, b) => a.out - b.out || b.gain - a.gain);
+  const leading = rows.length ? [] : now.rows.length ? now.rows.map(r => ({...plain(r.change), guess: r.seen ? r.sum / r.seen : null})) : (state.leading || []).map(x => ({...plain(x.change), guess: x.guess}));
+  return rows.length || leading.length ? {n: now.n, sets: now.sets, wins: now.me.wins, games: now.me.games, rows, leading} : null;
 }
 
 /** The team a saved run ended with. */
