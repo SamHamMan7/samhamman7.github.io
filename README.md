@@ -173,7 +173,8 @@ says "Not sure". The weakest changes are set aside after 120, 240 and 360 games.
 `web/evolve-run.js` the search and `web/team-evolve.js` the tab. The
 results are the bot's games, not a person's.
 
-**Test** plays the team against 40 tournament teams and gives a plan (leads, bring, what to expect) for any one of them
+**Evolve** improves a team in about five minutes: it scores every idea with the team-preview network against every ready-made team (in 30 sampled changes those estimates correlated 0.71 with 300-game results, about 0.96 after allowing for luck in the games), then plays real games to check the final team.
+**Test** plays the team against the ready-made teams and gives a plan (leads, bring, what to expect) for any one of them
 (`web/team-test.js`). Evolve shows one game live, builds on each clear win for up to six rounds, and also tries published spreads.
 
 **Offline updates.** Offline packs are named by their contents (`finalize` in `assemble.py`), so a release makes devices fetch

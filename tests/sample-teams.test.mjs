@@ -116,3 +116,9 @@ test('hardly any two teams look alike', async () => {
   const {BATTLE_SAMPLE_TEAMS: teams} = await loadSamples(), mons = t => t.packed.split(']').map(s => (s.split('|')[1] || s.split('|')[0]).split('-')[0]);
   for (const a of teams.slice(1)) for (const b of teams.slice(1)) if (a !== b) assert.ok(mons(a).filter(m => mons(b).includes(m)).length <= 4, `${a.name} and ${b.name}`);
 });
+
+test('the OU teams are whole, credited and clearly named', async () => {
+  const {BATTLE_OU_TEAMS: teams} = await loadSamples(); assert.ok(teams.length >= 15 && teams.length <= 25);
+  assert.equal(new Set(teams.map(t => t.name)).size, teams.length);
+  for (const t of teams) { assert.equal(t.format, 'gen9ou'); assert.equal(t.packed.split(']').length, 6, t.name); assert.doesNotMatch(t.name, /[|[\]\/\n\d]/); assert.ok(t.credit.owner && /^https:/.test(t.source), t.name); }
+});

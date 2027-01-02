@@ -170,3 +170,8 @@
 .tb-race li { flex-wrap: wrap; } .tb-race li > .tb-diff { flex: 0 0 100%; padding: 0 0 6px 42px; } .tb-chosen { margin: -6px 0 10px; }
 .tb-best { margin: 0 0 18px; padding: 14px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1.5px var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); display: grid; gap: 8px; } .tb-best h4, .tb-best p { margin: 0; } .tb-best .tb-actions { margin: 0; } .tb-how { margin-top: 4px; }
 @media (max-width: 380px) { .tb-tabs button { padding-inline: 5px; font-size: 13px; } }
+.tb-what { font-weight: 600; } .tb-gen { padding-bottom: 12px; } .tb-gen .tb-genmore summary { min-height: 40px; font-weight: 500; color: var(--muted); } .tb-gen.same { padding-bottom: 4px; } .tb-gen.same::before { top: 0; bottom: 0; }
+.tb-evonow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; } .tb-evonow .tb-rate b { font-size: 26px; }
+.tb-ideas li { position: relative; isolation: isolate; overflow: hidden; } .tb-ideas li.lead { background: none; } .tb-ideas li::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w); z-index: -1; border-radius: var(--r-md); background: color-mix(in srgb, var(--ok) 20%, transparent); transition: width 0.25s; }
+@media (prefers-reduced-motion: reduce) { .tb-ideas li::before { transition: none; } }
+.tb-evonow .tb-lineup { flex-wrap: nowrap; min-width: 0; } .tb-evonow .tb-lineup > * { flex: 0 1 40px; min-width: 0; } .tb-evonow .tb-rate { flex: none; flex-direction: column; gap: 0; align-items: flex-end; }

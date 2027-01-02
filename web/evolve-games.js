@@ -60,6 +60,23 @@ export function createArena({ve, net, bringNet, ort}, {side = 16} = {}) {
   /** The bot's guess, before any game, of how often `mine` beats `foe`. */
   async function guess(mine, foe) { return (await preview(mine, foe)).win; }
 
+  const weigh = (v, sd) => { const top = Math.max(...v), w = v.map(l => Math.exp((l - top) / (Math.max(sd, 1e-6) * VALUE_BRING_TEMP))), sum = w.reduce((a, b) => a + b); return v.reduce((s, l, k) => s + w[k] * sigmoid(l), 0) / sum; };
+  /** A full estimate that also says which ways to bring four matter in each match-up, for `quick`. */
+  async function scout(mine, foes, few = 12) {
+    const out = []; for (const foe of foes) {
+      const p = await preview(mine, foe), m = p.logits.reduce((s, x) => s + x, 0) / 90, sd = Math.sqrt(p.logits.reduce((s, x) => s + (x - m) ** 2, 0) / 89), picks = p.share.map((s, i) => [s, i]).sort((a, b) => b[0] - a[0]).slice(0, few).map(x => x[1]);
+      out.push({win: p.win, quick: weigh(picks.map(i => p.logits[i]), sd), sd, picks});
+    } return out;
+  }
+  /** The same estimate on those few ways only, about nine times faster. Good for comparing teams that differ in one place. */
+  async function quick(mine, foes, seen) {
+    const out = []; for (let i = 0; i < foes.length; i += 9) {
+      const rows = foes.slice(i, i + 9).map((foe, k) => { const x = new Int32Array(12 * ve.MON_IDS); x.set(tokensOf(mine), 0); x.set(tokensOf(foe), 6 * ve.MON_IDS); return {x, picks: seen[i + k].picks}; });
+      for (const v of await bringNet.someOptions(rows)) out.push(weigh(v, seen[out.length].sd));
+    }
+    return out;
+  }
+
   /** What the bot would bring against `foe`, and what it expects from them. Numbers are sheet positions (0-5). */
   async function plan(mine, foe) {
     const [a, b] = [await preview(mine, foe), await preview(foe, mine)], pair = (x, y) => [Math.min(x, y), Math.max(x, y)], best = [], leads = new Map(), brought = new Array(6).fill(0);
@@ -119,5 +136,5 @@ export function createArena({ve, net, bringNet, ort}, {side = 16} = {}) {
     try { pool.free(); } catch {}
     return results;
   }
-  return {preview, guess, plan, play, supports(team) { const p = new ve.BattlePool(1); try { p.register_team(team.sets); return ''; } catch (e) { return e.message; } finally { p.free(); } }};
+  return {preview, guess, scout, quick, plan, play, supports(team) { const p = new ve.BattlePool(1); try { p.register_team(team.sets); return ''; } catch (e) { return e.message; } finally { p.free(); } }};
 }

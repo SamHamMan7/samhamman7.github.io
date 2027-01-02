@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createTeamLogic} from '../web/team-logic.js';
 import {engineTeam, metaTeams, proposals, schedule, margin, differences} from '../web/evolve-logic.js';
 import {createArena, randomFrom} from '../web/evolve-games.js';
-import {evolve, compare, latest, timeline, matchups, likely, partial, CHALLENGERS, PATIENCE} from '../web/evolve-run.js';
+import {evolve, sprint, compare, latest, timeline, matchups, likely, partial, CHALLENGERS, PATIENCE} from '../web/evolve-run.js';
 
 const read = name => readFileSync(new URL('../web/' + name, import.meta.url), 'utf8');
 const L = createTeamLogic(JSON.parse(read('team-data.json')));
@@ -56,6 +56,11 @@ test('generations keep real gains, build on them and record what changed', async
   const more = await evolve({L, sets: latest(out.gens), meta, helpers: [helper], games: 40, generations: 1, from: out.gens}); assert.equal(more.gens.length, 6); assert.equal(more.gens[5].n, 6); assert.equal(out.gens.length, 5);
   const c = await compare({L, first: mine, last: latest(out.gens), meta, helpers: [helper], games: 200}); assert.equal(c.first[1], 200); assert.ok(c.mean - c.half > 0);
 });
+test('until it is the best: more games once it runs dry, near misses get a second look', async () => {
+  const small = proposals(L, mine)[5], key = engineTeam(L, small.sets).key, helper = fake(t => t.key === key ? 0.58 : 0.5, randomFrom(6)), stages = [[20, 1], [400, 2]];
+  const out = await evolve({L, sets: mine, meta, helpers: [helper], stages, generations: 60}); assert.equal(out.phase, 'settled'); assert.equal(out.stage, 1);
+  const sizes = out.gens.map(g => g.games); assert.equal(sizes[0], 20); assert.equal(sizes.at(-1), 400); assert.ok(sizes.every((x, i) => !i || x >= sizes[i - 1])); assert.ok(out.gens.slice(-2).every(g => g.kept < 0));
+});
 test('evolving stops when told and reports a broken team', async () => {
   const helper = fake(() => 0.5, randomFrom(2)); let calls = 0; const cut = await evolve({L, sets: mine, meta, helpers: [helper], onUpdate: () => calls++, stopped: () => calls > 3}); assert.equal(cut.phase, 'stopped'); assert.equal(cut.gens.length, 0);
   await assert.rejects(evolve({L, sets: mine, meta, helpers: [async () => 'unknown move']}), /unknown move/);
@@ -93,4 +98,11 @@ test('real practice games finish and read the right winner', {timeout: 120000}, 
 test('the compact network is built exactly and plays like the full one', {timeout: 180000}, async () => {
   const {loadModels} = await import('../web/openvgc/practice.js'), full = createArena(await loadModels(), {side: 2}), models = await loadModels(undefined, {small: true}), small = createArena(models, {side: 2}); assert.equal(models.small, true);
   const a = engineTeam(L, mine); for (const t of meta.slice(0, 8)) { const b = engineTeam(L, t.sets); assert.ok(Math.abs(await full.guess(a, b) - await small.guess(a, b)) < 0.02); }
+});
+test('the five-minute version climbs by estimate, never repeats a team, and stops on time', async () => {
+  const good = proposals(L, mine)[7], a = engineTeam(L, good.sets).key, est = t => t.key === a ? 0.6 : 0.5; let clock = 0;
+  const helper = async (kind, {teams}) => { clock += 1; return kind === 'check' ? '' : kind === 'scout' ? teams.slice(1).map(() => ({win: est(teams[0]), quick: est(teams[0]), sd: 1, picks: [0]})) : teams.slice(1).map(() => est(teams[0])); };
+  const out = await sprint({L, sets: mine, meta, helpers: [helper, helper], now: () => clock, ms: 1e9}); assert.equal(out.phase, 'settled'); assert.deepEqual(out.gens.filter(g => g.kept >= 0).map(g => g.tried[g.kept].text), [good.text]); assert.equal(engineTeam(L, latest(out.gens)).key, a);
+  const line = timeline(out.gens); assert.ok(Math.abs(line[0].est - 0.5) < 1e-9); assert.ok(Math.abs(line[1].est - 0.6) < 1e-9); assert.deepEqual(JSON.parse(JSON.stringify(out.gens)), out.gens);
+  clock = 0; const cut = await sprint({L, sets: mine, meta, helpers: [helper], now: () => clock, ms: 40}); assert.equal(cut.phase, 'time'); assert.ok(clock < 300);
 });

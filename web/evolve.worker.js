@@ -16,6 +16,8 @@ onmessage = async ({data: {id, kind, teams, jobs, tag, foes}}) => {
   try {
     const a = await arena;
     if (kind === 'check') return postMessage({id, out: a.supports(teams[0])});
+    if (kind === 'scout') return postMessage({id, out: await a.scout(teams[0], teams.slice(1))});
+    if (kind === 'quick') return postMessage({id, out: await a.quick(teams[0], teams.slice(1), jobs)});
     if (kind === 'plan') return postMessage({id, out: await a.plan(teams[0], teams[1])});
     if (kind === 'guess') { const out = []; for (const [x, y] of jobs) out.push(await a.guess(teams[x], teams[y])); return postMessage({id, out}); }
     postMessage({id, out: await a.play(jobs.map(([x, y, seed]) => ({a: teams[x], b: teams[y], seed})), {
