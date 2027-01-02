@@ -41,8 +41,16 @@ function ratingStore(){try{const v=JSON.parse(localStorage.getItem(RATING_KEY)||
 // Open team sheets keep the rating from when they were the only version.
 const ratingKey=format=>format===OTS?CHAMPIONS_FORMAT:format;
 const ratingFor=format=>entry(ratingStore()[ratingKey(format)]);
+// Wins and losses with each of your teams, by name.
+const TEAM_KEY='offline-showdown-by-team';
+let teamName='';
+const byTeam=()=>{try{const v=JSON.parse(localStorage.getItem(TEAM_KEY)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}};
+function teamResult(format,score){
+  if(!teamName)return; const all=byTeam(),key=(isChampions(format)?'VGC':'OU')+'|'+teamName,t=all[key]||[0,0,0]; t[score>.5?0:score<.5?1:2]++; all[key]=t;
+  try{localStorage.setItem(TEAM_KEY,JSON.stringify(all));}catch{}
+}
 function ratedResult(score){
-  if(!rated)return null; const {format,foe}=rated; rated=null;
+  if(!rated)return null; const {format,foe}=rated; rated=null; teamResult(format,score);
   const store=ratingStore(), old=ratingFor(format), now=playRated(store[ratingKey(format)],foe,score,undefined,botRating(format).r);
   store[ratingKey(format)]=now; if(game)game.rating={from:Math.round(old.elo),to:Math.round(now.elo)}; try{localStorage.setItem(RATING_KEY,JSON.stringify(store));}catch{}
   return {from:Math.round(old.elo),to:Math.round(now.elo),foe,score};
@@ -315,10 +323,11 @@ const sampleIndex=id=>{const s=samples.find(x=>x.id===id);return s?Storage.teams
 // open a chat room; the client drops the query once it starts routing.)
 // battle.html?saved=Folder/Name does the same for a team saved in this browser (the team builder's Play).
 const savedIndex=name=>Storage.teams.findIndex(t=>!isSample(t)&&t.format===CHAMPIONS_FORMAT&&(t.folder?t.folder+'/':'')+t.name===name);
-let foeTeam=null, linkedTeam=new URLSearchParams(location.search).get('team')||'', linkedSaved=new URLSearchParams(location.search).get('saved')||'';
+let foeTeam=null, linkedTeam=new URLSearchParams(location.search).get('team')||'', linkedSaved=new URLSearchParams(location.search).get('saved')||'', linkedFoe=new URLSearchParams(location.search).get('foe')||'';
 function applyLinkedTeam(menu){
   if(!(linkedTeam||linkedSaved)||!window.BattleFormats?.[CHAMPIONS_FORMAT]||!Array.isArray(Storage.teams))return false;
   const index=linkedSaved?savedIndex(linkedSaved):sampleIndex(linkedTeam); linkedTeam=linkedSaved='';
+  if(linkedFoe){foeTeam=Storage.teams[sampleIndex(linkedFoe)]||null;linkedFoe='';} // the team builder's "Play this matchup"
   if(index<0)return false;
   const format=lastSheets();
   menu.curFormat=format; menu.curTeamIndex=index; menu.curTeamFormat=CHAMPIONS_FORMAT;
@@ -379,7 +388,7 @@ function selectedBattle(menu,watch=false) {
   const format=menu.$('button[name=format]').val(), index=menu.$('button[name=team]').val();
   if(!watch&&format!=='gen9ou'&&!window.BattleFormats[format]?.team&&(index===''||!Storage.teams[index])) return fail('Please select a team first.');
   remember(menu);
-  packedTeam=watch?'':(Storage.teams[index]?.team||'');
+  packedTeam=watch?'':(Storage.teams[index]?.team||''); teamName=packedTeam&&format!=='gen9randombattle'?Storage.teams[index].name:'';
 
   start(format,{mode:watch?'watch':'play'});
 }
@@ -414,9 +423,11 @@ const LadderPopup=window.Popup.extend({type:'semimodal',initialize(){
   const e=BattleLog.escapeHTML,rows=[[OTS,'VGC OTS'],[CTS,'VGC CTS'],['gen9ou','OU'],['gen9randombattle','Random Battle']].map(([f,n])=>{const r=ratingFor(f),c=current(r),k=r.w+r.l+r.t;return `<tr><td>${n}</td><td><strong>${Math.round(r.elo)}</strong></td><td>${botRating(f).elo}</td><td>${Math.round(r.peak)}</td><td>${c.gxe.toFixed(1)}%</td><td style="white-space:nowrap">${k?`${Math.round((r.w+r.t/2)/k*100)}% (${r.w}–${r.l})`:'–'}</td></tr>`;}).join('');
   // A line for each format you have played.
   const charts=[[OTS,'OTS'],[CTS,'CTS'],['gen9ou','OU'],['gen9randombattle','Random Battle']].map(([f,n])=>[n,ratingFor(f).history]).filter(([,h])=>h.length>1).map(([n,h])=>`<p class="or-chart"><strong>${n}</strong> <small>last ${h.length-1} ${h.length===2?'game':'games'}, ${Math.round(Math.min(...h))} to ${Math.round(Math.max(...h))}</small>${eloLine(h,48)}</p>`).join('');
+  const mine=Object.entries(byTeam()).filter(([,t])=>Array.isArray(t)).map(([k,t])=>{const n=t[0]+t[1]+t[2];return {k,t,n,p:(t[0]+t[2]/2)/n};}).filter(x=>x.n).sort((a,b)=>b.n-a.n||b.p-a.p).slice(0,12);
+  const teams=mine.length?`<h3>Your teams</h3><div class="ladder"><table><tr><th>Team</th><th>Won</th><th>Lost</th><th>Win rate</th></tr>${mine.map(x=>`<tr><td>${e(x.k.slice(x.k.indexOf('|')+1))} <small>${x.k.split('|')[0]}</small></td><td>${x.t[0]}</td><td>${x.t[1]}</td><td>${Math.round(x.p*100)}%</td></tr>`).join('')}</table></div>`:'';
   let games=[];try{games=JSON.parse(localStorage.getItem(GAMES_KEY)||'[]');}catch{}
   const list=(Array.isArray(games)?games:[]).filter(g=>g?.id).map(g=>`<li><a href="./review.html?game=${encodeURIComponent(g.id)}">${g.result==='win'?'Won':g.result==='loss'?'Lost':'Tied'}</a> <small>${e(new Date(g.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</small></li>`).join('');
-  this.$el.html(`<h3>Ladder</h3><div style="overflow-x:auto"><div class="ladder"><table><tr><th>Format</th><th>Elo</th><th>Bot</th><th>Peak</th><th>GXE</th><th>Win rate</th></tr>${rows}</table></div></div>${charts}<p><small>You against the bot, rated with Showdown’s formulas. The bot’s ratings are estimates. Random Battle runs higher, as it does on the real ladder.</small></p>${list?`<h3>Your last VGC games</h3><ul>${list}</ul>`:''}<p class="buttonbar"><button name="close" class="button"><strong>Close</strong></button></p>`);
+  this.$el.html(`<h3>Ladder</h3><div style="overflow-x:auto"><div class="ladder"><table><tr><th>Format</th><th>Elo</th><th>Bot</th><th>Peak</th><th>GXE</th><th>Win rate</th></tr>${rows}</table></div></div>${charts}${teams}<p><small>You against the bot, rated with Showdown’s formulas. The bot’s ratings are estimates. Random Battle runs higher, as it does on the real ladder.</small></p>${list?`<h3>Your last VGC games</h3><ul>${list}</ul>`:''}<p class="buttonbar"><button name="close" class="button"><strong>Close</strong></button></p>`);
 }});
 function waitingControls(room){
   // Showdown's own "Waiting for opponent... Cancel", taken away once both sides have chosen and it can do nothing.

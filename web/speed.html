@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><script src="/gate.js"></script><script src="./look.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0b12"><title>Speed check · my site</title><link rel="icon" href="./site-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./look.css"><link rel="stylesheet" href="./sd-game.css">
+<style>
+.wrap{max-width:760px;grid-template-columns:minmax(0,1fr)}details.panel{display:block;padding:6px 20px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.runner{display:grid;justify-items:center;align-content:start;gap:3px;min-width:0;padding:16px 10px 12px;border-radius:var(--r-lg);border:2px solid var(--line);background:var(--raised);color:var(--ink);font:inherit;text-align:center;cursor:pointer;touch-action:manipulation}
+.runner img{height:96px;max-width:100%;object-fit:contain;image-rendering:pixelated}.runner strong{font-size:17px;line-height:1.2;overflow-wrap:anywhere}.runner small{color:var(--soft);font-size:13px;line-height:1.35}
+.runner .fx{background:color-mix(in srgb,var(--accent) 18%,transparent);border-radius:99px;padding:2px 11px;font-size:13.5px;font-weight:600;margin-top:4px}.runner .num{font-size:30px;line-height:1.2;font-variant-numeric:tabular-nums;min-height:36px}.runner .work{min-height:20px}
+.runner:focus-visible{outline:2px solid var(--focus);outline-offset:3px}.runner.first{border-color:var(--good);background:color-mix(in srgb,var(--good) 12%,var(--raised))}.runner.wrong{border-color:var(--bad)}
+.say{min-height:28px;margin:0;font-size:18px;font-weight:600}.say.good{color:var(--good)}.say.bad{color:var(--bad)}.foot{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
+.room{margin:0;padding:8px 14px;border-radius:12px;background:color-mix(in srgb,#b36be0 22%,transparent);font-weight:600}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}table{width:100%;border-collapse:collapse;font-size:14.5px}th{text-align:left;color:var(--soft);font-weight:500;font-size:13px;padding:6px}td{padding:4px 6px;border-top:1px solid var(--line)}.who{display:flex;align-items:center;gap:8px}.who img{width:36px;height:36px;object-fit:contain;image-rendering:pixelated}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:520px){.runner img{height:76px}.top h1{font-size:22px}}
+</style><script defer src="./glass.js"></script></head><body class="lk-ground"><main class="wrap">
+<div class="top"><a class="back" href="./#play"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Games</a><h1>Speed check</h1>
+<div class="stats"><div class="stat"><b id="sp-streak">0</b>in a row</div><div class="stat"><b id="sp-best">0</b>best</div><div class="stat"><b id="sp-right">–</b>right</div></div></div>
+<section class="panel"><p class="ask">Who moves first?</p><p class="room" id="sp-room" hidden>Trick Room is up, so the slower one moves first.</p><div class="pair" id="sp-pair"></div><div class="foot"><p class="say" id="sp-say" role="status">Loading…</p><button class="btn go" type="button" id="sp-next" hidden>Next</button></div></section>
+<details class="panel"><summary>Speed list</summary><table id="sp-table"><thead><tr><th>Pokémon</th><th class="n">Speed</th><th class="n">Tailwind</th></tr></thead></table></details>
+<p class="small">Level 50, from the real sets on this site’s ready-made Reg M-D teams. Megas count as already Mega Evolved, and Choice Scarf is included. It gets harder as your streak grows.</p>
+</main><script src="/sample-teams.js"></script><script type="module" src="./speed.js"></script></body></html>
